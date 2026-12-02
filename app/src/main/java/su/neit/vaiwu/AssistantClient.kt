@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -27,6 +28,12 @@ private const val CHAT_MAX_OUTPUT_TOKENS = 220
 
 /** Hard character cap applied to assistant replies before storing or speaking them. */
 private const val CHAT_REPLY_MAX_CHARS = 4_000
+
+/** Maximum TTS text length matching `vaiwu-service` `/v1/audio/speech` ceiling. */
+private const val TTS_INPUT_MAX_CHARS = 500
+
+/** Maximum audio response size (2 MiB) accepted from `/v1/audio/speech`. */
+private const val TTS_MAX_AUDIO_BYTES = 2 * 1024 * 1024
 
 /** Network timeout settings (ms) for OpenRouter chat and Open-Meteo weather calls. */
 private const val HTTP_CONNECT_TIMEOUT_MS = 15_000
@@ -78,6 +85,19 @@ internal fun resolveChatEndpoint(apiKey: String): Pair<String, Boolean> {
         "$VAIWU_SERVICE_BASE_URL/v1/chat/completions" to true
     } else {
         "https://openrouter.ai/api/v1/chat/completions" to false
+    }
+}
+
+/**
+ * Returns the `vaiwu-service` TTS endpoint when a unified `vw_...` access key
+ * is configured, or `null` when only a legacy OpenRouter key (or no key) is set.
+ */
+internal fun resolveSpeechEndpoint(apiKey: String): String? {
+    val clean = sanitizeApiKey(apiKey)
+    return if (clean.startsWith("vw_")) {
+        "$VAIWU_SERVICE_BASE_URL/v1/audio/speech"
+    } else {
+        null
     }
 }
 
@@ -147,6 +167,73 @@ class AssistantClient(private val context: Context) {
                 .getJSONObject("message").getString("content").trim()
             if (content.isEmpty()) throw IOException(context.getString(R.string.assistant_empty_reply))
             content.take(CHAT_REPLY_MAX_CHARS)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /**
+     * Synthesizes speech via `vaiwu-service` `/v1/audio/speech` into [destFile].
+     * Returns `true` when non-empty audio was written, `false` otherwise so callers
+     * can gracefully fall back to on-device Android TTS.
+     */
+    fun synthesizeSpeech(
+        apiKey: String,
+        text: String,
+        voice: String,
+        destFile: File,
+    ): Boolean {
+        val cleanKey = sanitizeApiKey(apiKey)
+        val endpointUrl = resolveSpeechEndpoint(cleanKey) ?: return false
+        val trimmedText = text.trim().take(TTS_INPUT_MAX_CHARS)
+        val trimmedVoice = voice.trim()
+        if (trimmedText.isEmpty() || trimmedVoice.isEmpty()) return false
+
+        val body = JSONObject()
+            .put("input", trimmedText)
+            .put("voice", trimmedVoice)
+            .put("response_format", "ogg")
+        val connection = (URL(endpointUrl).openConnection() as HttpURLConnection)
+        connection.requestMethod = "POST"
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = HTTP_CONNECT_TIMEOUT_MS
+        connection.readTimeout = CHAT_READ_TIMEOUT_MS
+        connection.doOutput = true
+        connection.setRequestProperty("Authorization", "Bearer $cleanKey")
+        connection.setRequestProperty("Content-Type", "application/json")
+        connection.setRequestProperty("X-Vaiwu-Client", "android")
+        val tmpFile = File(destFile.parentFile ?: context.cacheDir, "${destFile.name}.tmp")
+        return try {
+            connection.outputStream.bufferedWriter().use { it.write(body.toString()) }
+            val code = connection.responseCode
+            if (code !in HTTP_SUCCESS_RANGE) {
+                runCatching { connection.errorStream?.close() }
+                return false
+            }
+            var total = 0
+            connection.inputStream.use { input ->
+                tmpFile.outputStream().use { output ->
+                    val buffer = ByteArray(STREAM_BUFFER_BYTES)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > TTS_MAX_AUDIO_BYTES) {
+                            throw IOException("TTS audio response too large")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            if (total <= 0) {
+                tmpFile.delete()
+                return false
+            }
+            if (destFile.exists()) destFile.delete()
+            tmpFile.renameTo(destFile)
+        } catch (_: Exception) {
+            tmpFile.delete()
+            false
         } finally {
             connection.disconnect()
         }

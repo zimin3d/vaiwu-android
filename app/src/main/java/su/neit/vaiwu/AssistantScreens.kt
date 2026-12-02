@@ -72,6 +72,7 @@ fun ChatScreen(
     busy: Boolean,
     speechEnabled: Boolean,
     voice: VoiceController?,
+    activeVoiceSlug: String? = null,
     onSend: (String) -> Unit,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
@@ -165,7 +166,7 @@ fun ChatScreen(
             // switches never replay old messages.
             if (speechEnabled && lastPetMessage != null && lastPetMessage.id > lastSpokenId) {
                 lastSpokenId = lastPetMessage.id
-                voice?.speak(lastPetMessage.text)
+                voice?.speak(lastPetMessage.text, activeVoiceSlug)
             }
         }
         Row(

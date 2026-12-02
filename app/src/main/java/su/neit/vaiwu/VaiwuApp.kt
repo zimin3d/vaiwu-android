@@ -239,6 +239,7 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                 busy = chatBusy,
                                 speechEnabled = assistantSettings.speechEnabled,
                                 voice = voice,
+                                activeVoiceSlug = viewModel.activeVoiceSlug(),
                                 onSend = viewModel::submitChat,
                             )
                             AppScreen.Shop -> ShopScreen(

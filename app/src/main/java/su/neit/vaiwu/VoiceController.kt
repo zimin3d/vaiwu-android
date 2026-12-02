@@ -3,6 +3,8 @@ package su.neit.vaiwu
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -12,16 +14,33 @@ import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 
-/** Manages Android speech-to-text recognition, Russian TTS playback, and runtime audio/notification permissions. */
+/**
+ * Manages Android speech-to-text recognition, optional remote `vaiwu-service`
+ * TTS playback with graceful fallback to on-device Russian TTS, and runtime
+ * audio/notification permissions.
+ */
 class VoiceController(
     private val activity: ComponentActivity,
     private val onText: (String) -> Unit,
     private val onError: (String) -> Unit,
+    private val remoteSynthesizer: ((text: String, voice: String, destFile: File) -> Boolean)? = null,
 ) {
     private var speechReady = false
     private lateinit var tts: TextToSpeech
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var remoteJob: Job? = null
+    private var remotePlayer: MediaPlayer? = null
+    private var remoteAudioFile: File? = null
     private val recognizer = if (SpeechRecognizer.isRecognitionAvailable(activity)) {
         SpeechRecognizer.createSpeechRecognizer(activity)
     } else {
@@ -75,9 +94,98 @@ class VoiceController(
         }
     }
 
-    /** Speaks [text] via Android TTS (truncated to [MaxTtsUtteranceChars] to stay within platform IPC limits). */
-    fun speak(text: String) {
+    /**
+     * Speaks [text]. When [remoteSynthesizer] and [voiceSlug] are available,
+     * attempts `vaiwu-service` `/v1/audio/speech` first and falls back smoothly
+     * to on-device Android TTS on any failure.
+     */
+    fun speak(text: String, voiceSlug: String? = null) {
+        val trimmed = text.trim().take(MaxTtsUtteranceChars)
+        if (trimmed.isEmpty()) return
+        stopRemotePlayback()
+
+        val synthesizer = remoteSynthesizer
+        val voice = voiceSlug?.trim().orEmpty()
+        if (synthesizer == null || voice.isEmpty()) {
+            speakLocal(trimmed)
+            return
+        }
+
+        val audioFile = File(activity.cacheDir, "chat_tts_${System.nanoTime()}.ogg")
+        remoteJob = scope.launch {
+            val synthesized = withContext(Dispatchers.IO) {
+                runCatching { synthesizer(trimmed, voice, audioFile) }.getOrDefault(false)
+            }
+            if (synthesized && audioFile.isFile && audioFile.length() > 0L) {
+                if (!playRemoteFile(audioFile)) {
+                    audioFile.delete()
+                    speakLocal(trimmed)
+                }
+            } else {
+                audioFile.delete()
+                speakLocal(trimmed)
+            }
+        }
+    }
+
+    private fun speakLocal(text: String) {
         if (speechReady) tts.speak(text.take(MaxTtsUtteranceChars), TextToSpeech.QUEUE_FLUSH, null, "vaiwu-chat")
+    }
+
+    private fun playRemoteFile(file: File): Boolean {
+        stopRemotePlayerOnly()
+        val mp = MediaPlayer()
+        return try {
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            mp.setDataSource(file.absolutePath)
+            mp.setOnCompletionListener { completed ->
+                if (remotePlayer === completed) {
+                    remotePlayer = null
+                    remoteAudioFile?.delete()
+                    remoteAudioFile = null
+                }
+                runCatching { completed.release() }
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                if (remotePlayer === failed) {
+                    remotePlayer = null
+                    remoteAudioFile?.delete()
+                    remoteAudioFile = null
+                }
+                runCatching { failed.release() }
+                true
+            }
+            mp.prepare()
+            remotePlayer = mp
+            remoteAudioFile = file
+            mp.start()
+            true
+        } catch (_: Exception) {
+            runCatching { mp.release() }
+            false
+        }
+    }
+
+    private fun stopRemotePlayerOnly() {
+        val current = remotePlayer
+        remotePlayer = null
+        if (current != null) {
+            runCatching { if (current.isPlaying) current.stop() }
+            runCatching { current.release() }
+        }
+        remoteAudioFile?.delete()
+        remoteAudioFile = null
+    }
+
+    private fun stopRemotePlayback() {
+        remoteJob?.cancel()
+        remoteJob = null
+        stopRemotePlayerOnly()
     }
 
     /** Prompts for `POST_NOTIFICATIONS` on Android 13+ (API 33+) so scheduled reminders can appear. */
@@ -87,8 +195,10 @@ class VoiceController(
         }
     }
 
-    /** Releases the speech recognizer and TTS engine when the host activity is destroyed. */
+    /** Releases the speech recognizer, remote player, and TTS engine when the host activity is destroyed. */
     fun close() {
+        stopRemotePlayback()
+        scope.cancel()
         recognizer?.destroy()
         tts.stop()
         tts.shutdown()

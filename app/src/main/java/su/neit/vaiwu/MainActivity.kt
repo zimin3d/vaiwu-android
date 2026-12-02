@@ -19,7 +19,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        voice = VoiceController(this, viewModel::submitChat, viewModel::reportError)
+        voice = VoiceController(
+            activity = this,
+            onText = viewModel::submitChat,
+            onError = viewModel::reportError,
+            remoteSynthesizer = viewModel::synthesizeChatSpeech,
+        )
         setContent {
             VaiwuTheme {
                 Surface(

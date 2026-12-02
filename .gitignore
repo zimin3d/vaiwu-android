@@ -14,3 +14,4 @@ __pycache__/
 .env
 .env.local
 tools/art/out/
+graphify-out/

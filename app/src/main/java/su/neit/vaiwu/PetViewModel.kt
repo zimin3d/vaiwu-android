@@ -1,20 +1,14 @@
 package su.neit.vaiwu
 
 import android.app.Application
-import android.util.AtomicFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import su.neit.vaiwu.combat.CombatAction
 import su.neit.vaiwu.combat.CombatActionException
 import su.neit.vaiwu.combat.CombatEvent
@@ -24,10 +18,6 @@ import su.neit.vaiwu.combat.EncounterBuilder
 import su.neit.vaiwu.combat.TacticalBattleSession
 import su.neit.vaiwu.combat.TacticalCombat
 import java.io.File
-import java.io.FileNotFoundException
-import java.text.DateFormat
-import java.util.Date
-import java.util.concurrent.Executors
 
 sealed interface UpdateUiState {
     data object Idle : UpdateUiState
@@ -55,20 +45,11 @@ data class PetSpeech(val id: Long, val text: String)
  */
 class PetViewModel(application: Application) : AndroidViewModel(application) {
     private val pet = NativePet()
-    private val saveStore = AtomicFile(File(application.filesDir, "pet.save"))
-    private val updater = GitHubUpdateManager(application)
-    private val assistantClient = AssistantClient(application)
-    private val heroineStore = HeroineStore(application)
-    private val heroineClient = HeroineClient()
-    private val reminders = ReminderScheduler(application)
+    private val saveStore = PetSaveStore(File(application.filesDir, "pet.save"))
     private val settingsStore = application.getSharedPreferences("settings", 0)
     private val secretStore = SecretStore(settingsStore)
-    private var heroinesCatalogEtag: String? = null
     private val soundPlayer = SoundPlayer()
     private val voiceLinePlayer = VoiceLinePlayer(application)
-    private val saveDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
-    private val saveScope = CoroutineScope(SupervisorJob() + saveDispatcher)
-    private var lastSaveAt = 0L
     private var inForeground = true
     private var backgroundedAt = 0L
     private var backgroundSave: String? = null
@@ -82,8 +63,13 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     private val _speech = MutableStateFlow<PetSpeech?>(null)
     val speech: StateFlow<PetSpeech?> = _speech.asStateFlow()
 
-    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
-    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
+    private val updateDelegate = UpdateDelegate(
+        scope = viewModelScope,
+        updater = GitHubUpdateManager(application),
+        text = { id -> text(id) },
+        postSystemMessage = ::postSystemMessage,
+    )
+    val updateState: StateFlow<UpdateUiState> = updateDelegate.state
 
     private val _screen = MutableStateFlow(AppScreen.Home)
     val screen: StateFlow<AppScreen> = _screen.asStateFlow()
@@ -93,6 +79,39 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
 
     private val history = mutableListOf<AppScreen>()
     private var messageCounter = 0L
+
+    private val heroinesDelegate = HeroinesDelegate(
+        scope = viewModelScope,
+        cacheDir = application.cacheDir,
+        heroineStore = HeroineStore(application),
+        heroineClient = HeroineClient(),
+        secretStore = secretStore,
+        text = { id, args -> text(id, *args) },
+        postSystemMessage = ::postSystemMessage,
+        postSpeech = ::postSpeech,
+        playSfx = ::playSfx,
+    )
+    val heroinesState: StateFlow<HeroinesUiState> = heroinesDelegate.state
+
+    private val assistantDelegate = AssistantDelegate(
+        scope = viewModelScope,
+        pet = pet,
+        assistantClient = AssistantClient(application),
+        reminders = ReminderScheduler(application),
+        settingsStore = settingsStore,
+        secretStore = secretStore,
+        nextMessageId = { messageCounter++ },
+        currentSnapshot = { _snapshot.value },
+        activeSystemPrompt = { heroinesDelegate.activePackDialogues()?.systemPrompt },
+        phraseFor = ::phraseFor,
+        text = { id, args -> text(id, *args) },
+        postSystemMessage = ::postSystemMessage,
+        playSfx = ::playSfx,
+        onApiKeyChanged = heroinesDelegate::onApiKeyChanged,
+    )
+    val chatMessages: StateFlow<List<ChatMessage>> = assistantDelegate.chatMessages
+    val chatBusy: StateFlow<Boolean> = assistantDelegate.chatBusy
+    val assistantSettings: StateFlow<AssistantSettings> = assistantDelegate.settings
 
     fun consumeSystemMessage() {
         _systemMessage.value = null
@@ -115,8 +134,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     private fun playVoiceLine(text: String) {
         if (!_soundEnabled.value || text.isBlank()) return
         val charId = _snapshot.value?.characterId ?: return
-        val activeId = _heroinesState.value.activeHeroineId ?: heroineStore.getActiveHeroineId()
-        val packFile = activeId?.let { heroineStore.voiceFile(it, text) }
+        val packFile = heroinesDelegate.activeVoiceFile(text)
         voiceLinePlayer.play(charId, text, packFile)
     }
 
@@ -151,27 +169,6 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     private val _battleFastMode = MutableStateFlow(settingsStore.getBoolean(FastModePreference, false))
     val battleFastMode: StateFlow<Boolean> = _battleFastMode.asStateFlow()
 
-    private val _chatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
-    val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages.asStateFlow()
-
-    private val _chatBusy = MutableStateFlow(false)
-    val chatBusy: StateFlow<Boolean> = _chatBusy.asStateFlow()
-
-    private val _assistantSettings = MutableStateFlow(readAssistantSettings())
-    val assistantSettings: StateFlow<AssistantSettings> = _assistantSettings.asStateFlow()
-
-    private val _heroinesState = MutableStateFlow(
-        heroineStore.listInstalled().let { initialInstalled ->
-            HeroinesUiState(
-                hasAccessKey = secretStore.hasApiKey(),
-                installed = initialInstalled,
-                previewPaths = collectLocalPreviewPaths(emptyList(), initialInstalled),
-                activeHeroineId = heroineStore.getActiveHeroineId(),
-            )
-        },
-    )
-    val heroinesState: StateFlow<HeroinesUiState> = _heroinesState.asStateFlow()
-
     private val _soundEnabled = MutableStateFlow(settingsStore.getBoolean(SoundPreference, true))
     val soundEnabled: StateFlow<Boolean> = _soundEnabled.asStateFlow()
 
@@ -189,7 +186,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
                 _hour.value = currentHour()
                 pet.tick(now)
                 refreshPet()
-                if (now - lastSaveAt >= SaveIntervalMs) {
+                if (now - saveStore.lastSaveAt >= SaveIntervalMs) {
                     savePet()
                 }
             }
@@ -250,17 +247,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Creates a new pet for [characterId] with sanitized [name] (up to [MaxPetNameLength] chars). */
     fun createPet(characterId: Int, name: String = "") {
-        val activeId = heroineStore.getActiveHeroineId()
-        if (activeId != null) {
-            val activePack = heroineStore.listInstalled().firstOrNull { it.id == activeId }
-            val mismatchedOutfit = activePack == null ||
-                (activePack.targetCharacterId != null && activePack.targetCharacterId != characterId)
-            if (mismatchedOutfit) {
-                heroineStore.setActiveHeroineId(null)
-                clearSpriteBitmapCache()
-                _heroinesState.value = _heroinesState.value.copy(activeHeroineId = null)
-            }
-        }
+        heroinesDelegate.clearActiveIfMismatched(characterId)
         val profile = pet.characterProfile(characterId)
         val safeName = name.filter { it != '\n' && it != '\r' }.take(MaxPetNameLength).trim()
         val petName = safeName.ifBlank { profile?.name.orEmpty() }
@@ -279,7 +266,6 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     fun resetPet() {
         backgroundSave = null
         backgroundedAt = 0L
-        lastSaveAt = 0L
         _snapshot.value = null
         _screen.value = AppScreen.Home
         _shopItems.value = emptyList()
@@ -289,15 +275,11 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         _miniGame.value = null
         _battle.value = null
         _tacticalBattle.value = null
-        _chatMessages.value = emptyList()
+        assistantDelegate.clearChatHistory()
         _speech.value = null
         _systemMessage.value = null
-        heroineStore.setActiveHeroineId(null)
-        clearSpriteBitmapCache()
-        _heroinesState.value = _heroinesState.value.copy(activeHeroineId = null)
-        // Queued on the same single-thread dispatcher, so pending saves land
-        // before the files are removed.
-        saveScope.launch { saveStore.delete() }
+        heroinesDelegate.clearActive()
+        saveStore.deleteAsync()
     }
 
     fun openTab(tab: AppTab) {
@@ -349,228 +331,32 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openHeroines() {
         playSfx(Sfx.Tap)
-        val installed = heroineStore.listInstalled()
-        val catalog = _heroinesState.value.catalog
-        _heroinesState.value = _heroinesState.value.copy(
-            hasAccessKey = secretStore.hasApiKey(),
-            installed = installed,
-            previewPaths = collectLocalPreviewPaths(catalog, installed),
-            activeHeroineId = heroineStore.getActiveHeroineId(),
-            errorMessage = null,
-        )
+        heroinesDelegate.prepareOpen()
         openFocus(AppScreen.Heroines)
-        if (secretStore.hasApiKey()) {
-            if (catalog.isEmpty()) {
-                refreshHeroinesCatalog()
-            } else {
-                prefetchCatalogPreviews(secretStore.readApiKey(), catalog)
-            }
-        }
     }
 
-    fun refreshHeroinesCatalog() {
-        if (_heroinesState.value.loading) return
-        val key = secretStore.readApiKey()
-        if (key.isBlank()) {
-            _heroinesState.value = _heroinesState.value.copy(
-                hasAccessKey = false,
-                errorMessage = text(R.string.heroines_key_required),
-            )
-            return
-        }
-        _heroinesState.value = _heroinesState.value.copy(
-            loading = true,
-            hasAccessKey = true,
-            errorMessage = null,
-        )
-        viewModelScope.launch {
-            val result = try {
-                withContext(Dispatchers.IO) {
-                    heroineClient.fetchCatalog(key, heroinesCatalogEtag)
-                }
-            } catch (error: Exception) {
-                CatalogFetchResult.Error(error.message ?: text(R.string.heroines_network_error))
-            }
-            when (result) {
-                is CatalogFetchResult.Updated -> {
-                    heroinesCatalogEtag = result.etag
-                    val installed = heroineStore.listInstalled()
-                    _heroinesState.value = _heroinesState.value.copy(
-                        loading = false,
-                        catalog = result.heroines,
-                        installed = installed,
-                        previewPaths = collectLocalPreviewPaths(result.heroines, installed),
-                        activeHeroineId = heroineStore.getActiveHeroineId(),
-                        errorMessage = null,
-                    )
-                    prefetchCatalogPreviews(key, result.heroines)
-                }
-                CatalogFetchResult.NotModified -> {
-                    val current = _heroinesState.value
-                    _heroinesState.value = current.copy(
-                        loading = false,
-                        previewPaths = collectLocalPreviewPaths(current.catalog, current.installed),
-                        errorMessage = null,
-                    )
-                    prefetchCatalogPreviews(key, current.catalog)
-                }
-                is CatalogFetchResult.AuthError -> {
-                    _heroinesState.value = _heroinesState.value.copy(
-                        loading = false,
-                        errorMessage = text(R.string.heroines_auth_error, result.httpCode),
-                    )
-                }
-                is CatalogFetchResult.Error -> {
-                    _heroinesState.value = _heroinesState.value.copy(
-                        loading = false,
-                        errorMessage = result.message,
-                    )
-                }
-            }
-        }
-    }
+    fun refreshHeroinesCatalog() = heroinesDelegate.refreshCatalog()
 
-    private fun collectLocalPreviewPaths(
-        catalog: List<RemoteHeroine>,
-        installed: List<InstalledHeroine>,
-    ): Map<String, String> {
-        val ids = buildSet {
-            catalog.forEach { add(it.id) }
-            installed.forEach { add(it.id) }
-        }
-        return buildMap {
-            for (id in ids) {
-                val installedPreview = heroineStore.installedPreviewFile(id)
-                if (installedPreview != null) {
-                    put(id, installedPreview.absolutePath)
-                    continue
-                }
-                val cached = heroineStore.cachedPreviewFile(id)
-                if (cached.isFile && cached.length() > 0L) {
-                    put(id, cached.absolutePath)
-                }
-            }
-        }
-    }
+    fun downloadHeroine(heroine: RemoteHeroine) = heroinesDelegate.download(heroine)
 
-    private fun prefetchCatalogPreviews(apiKey: String, catalog: List<RemoteHeroine>) {
-        if (apiKey.isBlank() || catalog.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val updated = mutableMapOf<String, String>()
-            for (heroine in catalog) {
-                if (heroine.previewUrl.isNullOrBlank()) continue
-                if (heroineStore.installedPreviewFile(heroine.id) != null) continue
-                val dest = heroineStore.cachedPreviewFile(heroine.id)
-                if (dest.isFile && dest.length() > 0L) {
-                    updated[heroine.id] = dest.absolutePath
-                    continue
-                }
-                if (heroineClient.downloadPreview(apiKey, heroine, dest)) {
-                    updated[heroine.id] = dest.absolutePath
-                }
-            }
-            if (updated.isNotEmpty()) {
-                val merged = _heroinesState.value.previewPaths + updated
-                _heroinesState.value = _heroinesState.value.copy(previewPaths = merged)
-            }
-        }
-    }
-
-    fun downloadHeroine(heroine: RemoteHeroine) {
-        if (_heroinesState.value.downloadingId != null) return
-        val key = secretStore.readApiKey()
-        if (key.isBlank()) {
-            postSystemMessage(text(R.string.heroines_key_required))
-            return
-        }
-        _heroinesState.value = _heroinesState.value.copy(
-            downloadingId = heroine.id,
-            downloadProgress = null,
-            errorMessage = null,
-        )
-        viewModelScope.launch {
-            val tmpZip = File(getApplication<Application>().cacheDir, "heroine_${heroine.id}.zip")
-            try {
-                val installed = withContext(Dispatchers.IO) {
-                    val expectedSha = heroineClient.downloadPack(key, heroine, tmpZip) { received, total ->
-                        val fraction = if (total > 0L) (received.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
-                        _heroinesState.value = _heroinesState.value.copy(downloadProgress = fraction)
-                    }
-                    heroineStore.installPack(tmpZip, heroine.id, expectedSha)
-                }
-                clearSpriteBitmapCache()
-                val installedList = heroineStore.listInstalled()
-                _heroinesState.value = _heroinesState.value.copy(
-                    downloadingId = null,
-                    downloadProgress = null,
-                    installed = installedList,
-                    previewPaths = collectLocalPreviewPaths(_heroinesState.value.catalog, installedList),
-                    activeHeroineId = heroineStore.getActiveHeroineId(),
-                )
-                postSystemMessage(text(R.string.heroines_installed_ok, installed.name))
-                playSfx(Sfx.Win)
-            } catch (error: Exception) {
-                _heroinesState.value = _heroinesState.value.copy(
-                    downloadingId = null,
-                    downloadProgress = null,
-                    errorMessage = error.message ?: text(R.string.heroines_download_failed),
-                )
-                postSystemMessage(text(R.string.heroines_download_failed))
-            } finally {
-                tmpZip.delete()
-            }
-        }
-    }
-
-    fun activateHeroine(heroineId: String?) {
-        heroineStore.setActiveHeroineId(heroineId)
-        clearSpriteBitmapCache()
-        val active = heroineStore.getActiveHeroineId()
-        _heroinesState.value = _heroinesState.value.copy(activeHeroineId = active)
-        postSystemMessage(
-            if (active == null) {
-                text(R.string.heroines_switched_builtin)
-            } else {
-                val name = _heroinesState.value.installed.firstOrNull { it.id == active }?.name ?: active
-                text(R.string.heroines_switched_custom, name)
-            },
-        )
-        if (active != null) {
-            heroineStore.loadDialogues(active)
-                ?.phrases
-                ?.get(phraseContextKey(PhraseContext.Greeting))
-                ?.takeIf { it.isNotEmpty() }
-                ?.random()
-                ?.let { postSpeech(it) }
-        }
-        playSfx(Sfx.Tap)
-    }
-
-    private fun activePackDialogues(): HeroineDialogues? {
-        val activeId = _heroinesState.value.activeHeroineId ?: heroineStore.getActiveHeroineId() ?: return null
-        return heroineStore.loadDialogues(activeId)
-    }
+    fun activateHeroine(heroineId: String?) = heroinesDelegate.activate(heroineId)
 
     private fun phraseFor(context: Int): String? {
         val key = phraseContextKey(context)
         val custom = if (key != null) {
-            activePackDialogues()?.phrases?.get(key)?.takeIf { it.isNotEmpty() }?.random()
+            heroinesDelegate.activePackDialogues()?.phrases?.get(key)?.takeIf { it.isNotEmpty() }?.random()
         } else {
             null
         }
         return custom ?: pet.phrase(context)
     }
 
-    fun deleteHeroine(heroineId: String) {
-        heroineStore.deleteHeroine(heroineId)
-        clearSpriteBitmapCache()
-        _heroinesState.value = _heroinesState.value.copy(
-            installed = heroineStore.listInstalled(),
-            activeHeroineId = heroineStore.getActiveHeroineId(),
-        )
-        postSystemMessage(text(R.string.heroines_deleted))
-        playSfx(Sfx.Tap)
-    }
+    fun deleteHeroine(heroineId: String) = heroinesDelegate.delete(heroineId)
+
+    fun activeVoiceSlug(): String? = heroinesDelegate.activeVoiceSlug(_snapshot.value?.characterId)
+
+    fun synthesizeChatSpeech(text: String, voice: String, destFile: File): Boolean =
+        assistantDelegate.synthesizeSpeech(text, voice, destFile)
 
     fun openHelp() {
         playSfx(Sfx.Tap)
@@ -978,50 +764,12 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         savePet()
     }
 
-    fun setSpeechEnabled(enabled: Boolean) {
-        settingsStore.edit().putBoolean("speech", enabled).apply()
-        _assistantSettings.value = readAssistantSettings()
-        playSfx(Sfx.Tap)
-    }
+    fun setSpeechEnabled(enabled: Boolean) = assistantDelegate.setSpeechEnabled(enabled)
 
-    fun clearApiKey() {
-        secretStore.writeApiKey("")
-        heroinesCatalogEtag = null
-        _assistantSettings.value = readAssistantSettings()
-        _heroinesState.value = _heroinesState.value.copy(hasAccessKey = false)
-        postSystemMessage(text(R.string.settings_api_cleared))
-        playSfx(Sfx.Tap)
-    }
+    fun clearApiKey() = assistantDelegate.clearApiKey()
 
-    fun saveAssistantSettings(apiKey: String, latitudeRaw: String, longitudeRaw: String): Boolean {
-        val latitude = parseCoordinate(latitudeRaw)
-        val longitude = parseCoordinate(longitudeRaw)
-        if (latitude == null || longitude == null || !isValidCoordinates(latitude, longitude)) {
-            postSystemMessage(text(R.string.settings_invalid_coordinates))
-            return false
-        }
-        val nextKey = resolveApiKeyUpdate(
-            input = apiKey,
-            clearRequested = false,
-            existing = secretStore.readApiKey(),
-        )
-        if (apiKey.isNotBlank()) {
-            if (!secretStore.writeApiKey(nextKey)) {
-                postSystemMessage(text(R.string.settings_api_save_failed))
-                return false
-            }
-        }
-        settingsStore.edit()
-            .putString("latitude", latitude.toString())
-            .putString("longitude", longitude.toString())
-            .putBoolean("location_configured", true)
-            .apply()
-        _assistantSettings.value = readAssistantSettings()
-        _heroinesState.value = _heroinesState.value.copy(hasAccessKey = secretStore.hasApiKey())
-        postSystemMessage(text(R.string.settings_saved))
-        playSfx(Sfx.Tap)
-        return true
-    }
+    fun saveAssistantSettings(apiKey: String, latitudeRaw: String, longitudeRaw: String): Boolean =
+        assistantDelegate.saveSettings(apiKey, latitudeRaw, longitudeRaw)
 
     fun setSoundEnabled(enabled: Boolean) {
         soundPlayer.enabled = enabled
@@ -1036,99 +784,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Parses a user chat message for local intents (alarms, timers, weather, jokes) or sends it to OpenRouter. */
-    fun submitChat(rawText: String) {
-        val text = rawText.trim().take(MaxChatInputChars)
-        if (text.isEmpty() || _chatBusy.value || _snapshot.value == null) return
-        _chatMessages.value = (_chatMessages.value + ChatMessage(text, false, messageCounter++)).takeLast(MaxChatHistorySize)
-        val intent = pet.parseIntent(text)
-        if (intent == null) {
-            answerChat(phraseFor(PhraseContext.Talked) ?: text(R.string.pet_talked_fallback))
-            return
-        }
-        when (intent.kind) {
-            AssistantKind.SetAlarm -> {
-                val at = nextAlarmAt(intent.hour, intent.minute, System.currentTimeMillis())
-                reminders.schedule(at, text)
-                answerChat(text(R.string.reminder_set, formatReminderTime(at)))
-            }
-            AssistantKind.Reminder -> {
-                val at = System.currentTimeMillis() +
-                    intent.afterMinutes.coerceIn(1, MaxReminderMinutes) * MsPerMinute
-                reminders.schedule(at, text)
-                answerChat(text(R.string.reminder_heard, formatReminderTime(at)))
-            }
-            AssistantKind.Pomodoro -> {
-                val at = System.currentTimeMillis() + PomodoroMinutes * MsPerMinute
-                reminders.schedule(at, text(R.string.pomodoro_done))
-                answerChat(text(R.string.pomodoro_started))
-            }
-            AssistantKind.Cancel -> {
-                reminders.cancelAll()
-                answerChat(text(R.string.reminders_cancelled))
-            }
-            AssistantKind.MissingTime -> answerChat(text(R.string.time_missing))
-            AssistantKind.Joke -> answerChat(pet.joke())
-            AssistantKind.Time -> answerChat(text(R.string.time_now, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())))
-            AssistantKind.Convert -> answerChat(intent.conversion)
-            AssistantKind.Weather -> loadWeather()
-            else -> loadChatAnswer()
-        }
-    }
-
-    private fun loadWeather() {
-        val settings = _assistantSettings.value
-        if (!settings.locationConfigured) {
-            answerChat(text(R.string.weather_need_settings))
-            return
-        }
-        _chatBusy.value = true
-        viewModelScope.launch {
-            val answer = try {
-                withContext(Dispatchers.IO) {
-                    assistantClient.weather(settings.latitude, settings.longitude)
-                }
-            } catch (_: Exception) {
-                text(R.string.weather_failed)
-            }
-            _chatBusy.value = false
-            answerChat(answer)
-        }
-    }
-
-    private fun loadChatAnswer() {
-        val key = secretStore.readApiKey()
-        if (key.isBlank()) {
-            answerChat(phraseFor(PhraseContext.Talked) ?: text(R.string.chat_idle))
-            return
-        }
-        val current = _snapshot.value ?: return
-        val extraPrompt = activePackDialogues()?.systemPrompt
-        _chatBusy.value = true
-        viewModelScope.launch {
-            val answer = try {
-                withContext(Dispatchers.IO) {
-                    assistantClient.chat(
-                        apiKey = key,
-                        petName = current.petName,
-                        characterName = current.characterName,
-                        messages = _chatMessages.value,
-                        extraSystemPrompt = extraPrompt,
-                    )
-                }
-            } catch (_: Exception) {
-                if (!isActive) return@launch
-                phraseFor(PhraseContext.Talked)?.let { text(R.string.chat_offline, it) }
-                    ?: text(R.string.chat_offline_fallback)
-            }
-            _chatBusy.value = false
-            answerChat(answer)
-        }
-    }
-
-    private fun answerChat(text: String) {
-        _chatMessages.value = (_chatMessages.value + ChatMessage(text, true, messageCounter++)).takeLast(MaxChatHistorySize)
-        playSfx(Sfx.Talk)
-    }
+    fun submitChat(rawText: String) = assistantDelegate.submitChat(rawText)
 
     /** Purchases one shop item into the bag (or unlocks equipment) and posts status feedback. */
     fun buyItem(itemId: Int) {
@@ -1290,124 +946,35 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
 
     fun flushSave() = enqueueSave()
 
-    fun checkForUpdates() {
-        if (_updateState.value !is UpdateUiState.Idle &&
-            _updateState.value !is UpdateUiState.NoUpdate &&
-            _updateState.value !is UpdateUiState.Error
-        ) return
+    fun checkForUpdates() = updateDelegate.checkForUpdates()
 
-        _updateState.value = UpdateUiState.Checking
-        viewModelScope.launch {
-            try {
-                val release = withContext(Dispatchers.IO) {
-                    updater.findLatestUpdate(BuildConfig.VERSION_NAME)
-                }
-                if (release == null) {
-                    _updateState.value = UpdateUiState.Idle
-                    postSystemMessage(text(R.string.update_none))
-                } else {
-                    _updateState.value = UpdateUiState.Available(release)
-                }
-            } catch (error: Exception) {
-                _updateState.value = UpdateUiState.Error(
-                    error.message ?: text(R.string.update_failed),
-                )
-            }
-        }
-    }
+    fun downloadUpdate() = updateDelegate.downloadUpdate()
 
-    fun downloadUpdate() {
-        val available = _updateState.value as? UpdateUiState.Available ?: return
-        _updateState.value = UpdateUiState.Downloading(available.release)
-        viewModelScope.launch {
-            try {
-                val apk = withContext(Dispatchers.IO) {
-                    updater.download(available.release) { received, total ->
-                        _updateState.value =
-                            UpdateUiState.Downloading(available.release, received, total)
-                    }
-                }
-                updater.install(apk)
-                _updateState.value = UpdateUiState.Idle
-                postSystemMessage(text(R.string.update_confirm_install))
-            } catch (_: UnknownAppSourcesRequiredException) {
-                _updateState.value = UpdateUiState.Error(
-                    text(R.string.update_unknown_source),
-                )
-            } catch (error: Exception) {
-                _updateState.value = UpdateUiState.Error(
-                    error.message ?: text(R.string.update_failed),
-                )
-            }
-        }
-    }
-
-    fun dismissUpdate() {
-        _updateState.value = UpdateUiState.Idle
-    }
+    fun dismissUpdate() = updateDelegate.dismissUpdate()
 
     private fun enqueueSave() {
-        val data = saveData() ?: return
-        lastSaveAt = System.currentTimeMillis()
-        saveScope.launch {
-            if (!writeSave(data)) {
-                withContext(Dispatchers.Main) {
-                    postSystemMessage(text(R.string.save_failed))
-                }
-            }
-        }
-    }
-
-    private fun saveData(): String? {
-        if (_snapshot.value == null) return null
-        val savedAt = System.currentTimeMillis()
-        return "$SaveHeader $savedAt\n${pet.save()}"
-    }
-
-    private fun writeSave(data: String): Boolean {
-        val output = try {
-            saveStore.startWrite()
-        } catch (_: Exception) {
-            return false
-        }
-        return try {
-            output.write(data.toByteArray(Charsets.UTF_8))
-            output.fd.sync()
-            saveStore.finishWrite(output)
-            true
-        } catch (_: Exception) {
-            saveStore.failWrite(output)
-            false
+        if (_snapshot.value == null) return
+        saveStore.enqueueSave(pet.save()) {
+            postSystemMessage(text(R.string.save_failed))
         }
     }
 
     private fun loadSavedPet() {
-        val data = try {
-            saveStore.openRead().bufferedReader().use { it.readText() }
-        } catch (_: FileNotFoundException) {
-            // AtomicFile restores the .bak copy before throwing, if one exists.
-            return
+        val loaded = try {
+            saveStore.readSavedPet()
         } catch (_: Exception) {
             postSystemMessage(text(R.string.save_corrupted))
             return
-        }
-        val separator = data.indexOf('\n')
-        val header = if (separator >= 0) data.substring(0, separator) else ""
-        val savedAt = if (header.startsWith(SaveHeader)) {
-            header.removePrefix(SaveHeader).trim().toLongOrNull() ?: System.currentTimeMillis()
-        } else {
-            System.currentTimeMillis()
-        }
-        val coreSave = if (separator >= 0) data.substring(separator + 1) else data
-        if (!pet.load(coreSave, savedAt)) {
+        } ?: return
+        if (!pet.load(loaded.coreSave, loaded.savedAt)) {
             postSystemMessage(text(R.string.save_corrupted))
             return
         }
         val now = System.currentTimeMillis()
         // Hunger is only known after parsing, so reload with a capped start
         // time: offline decay must not starve the pet to death.
-        val effectiveStart = OfflineDecay.effectiveSaveTime(savedAt, now, pet.snapshot().hunger)
-        if (effectiveStart != savedAt && !pet.load(coreSave, effectiveStart)) return
+        val effectiveStart = OfflineDecay.effectiveSaveTime(loaded.savedAt, now, pet.snapshot().hunger)
+        if (effectiveStart != loaded.savedAt && !pet.load(loaded.coreSave, effectiveStart)) return
         pet.tick(now)
         refreshPet()
         refreshEconomy()
@@ -1437,14 +1004,6 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         _inventory.value = pet.inventory()
     }
 
-    private fun readAssistantSettings(): AssistantSettings = AssistantSettings(
-        speechEnabled = settingsStore.getBoolean("speech", false),
-        hasApiKey = secretStore.hasApiKey(),
-        locationConfigured = settingsStore.getBoolean("location_configured", false),
-        latitude = settingsStore.getString("latitude", "0")?.toDoubleOrNull() ?: 0.0,
-        longitude = settingsStore.getString("longitude", "0")?.toDoubleOrNull() ?: 0.0,
-    )
-
     private fun actionMessage(result: Int): String = when (result) {
         ActionResult.RefusedDead -> text(R.string.pet_left)
         ActionResult.RefusedSleeping -> text(R.string.action_still_sleeping)
@@ -1461,7 +1020,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         // Enqueue the final save, then let the executor drain queued writes.
         // Cancelling the scope here would drop the save.
         flushSave()
-        saveDispatcher.close()
+        saveStore.close()
         soundPlayer.close()
         voiceLinePlayer.release()
         super.onCleared()
@@ -1469,16 +1028,10 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private companion object {
-        const val SaveHeader = "VAIWU-ANDROID-1"
         const val SaveIntervalMs = 15_000L
         const val PetTickIntervalMs = 1_000L
         const val MiniGameTickIntervalMs = 100L
-        const val MsPerMinute = 60_000L
         const val MaxPetNameLength = 24
-        const val MaxChatInputChars = 2_000
-        const val MaxChatHistorySize = 50
-        const val MaxReminderMinutes = 1_440 // 24 hours
-        const val PomodoroMinutes = 25
         const val MaxConsumableStack = 99
         val RpgStatRange = 0..4
         /** Defeat gold loss formula (`5 + level * 2`), mirroring native RPG defeat penalty. */
