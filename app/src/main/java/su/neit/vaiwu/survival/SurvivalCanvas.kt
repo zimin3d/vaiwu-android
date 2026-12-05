@@ -101,6 +101,15 @@ fun SurvivalCanvas(
     var stickKnob by remember { mutableStateOf<Offset?>(null) }
     val currentOnInput by rememberUpdatedState(onJoystickInput)
     val currentOnViewport by rememberUpdatedState(onViewportChanged)
+    val isRunning by rememberUpdatedState(snapshot.phase == SurvivalPhase.Running)
+
+    LaunchedEffect(snapshot.phase) {
+        if (snapshot.phase != SurvivalPhase.Running) {
+            stickOrigin = null
+            stickKnob = null
+            currentOnInput(0f, 0f)
+        }
+    }
 
     val textPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -124,16 +133,17 @@ fun SurvivalCanvas(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!isRunning) return@awaitEachGesture
                     val origin = down.position
                     stickOrigin = origin
                     stickKnob = origin
                     currentOnInput(0f, 0f)
 
-                    while (true) {
+                    while (isRunning) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id }
                             ?: event.changes.firstOrNull()
-                        if (change == null || !change.pressed) {
+                        if (change == null || !change.pressed || !isRunning) {
                             break
                         }
                         val delta = change.position - origin

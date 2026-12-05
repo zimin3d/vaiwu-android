@@ -328,6 +328,8 @@ class SurvivalEngine(
             }
         }
         pendingUpgrades = emptyList()
+        iFramesTimer = max(iFramesTimer, POST_LEVELUP_IFRAMES_SEC)
+        hurtFlashTimer = 0f
         phase = SurvivalPhase.Running
         return true
     }
@@ -1171,6 +1173,9 @@ class SurvivalEngine(
             if (dist <= collectRadius) {
                 pickups.removeAt(i)
                 applyPickup(p)
+                if (phase != SurvivalPhase.Running) {
+                    break
+                }
             }
             i -= 1
         }
@@ -1225,6 +1230,8 @@ class SurvivalEngine(
         val options = rollUpgradeOptions(3)
         if (options.isNotEmpty()) {
             pendingUpgrades = options
+            hurtFlashTimer = 0f
+            screenShake = 0f
             phase = SurvivalPhase.LevelUp
             frameSounds.add(SurvivalSoundEvent.LevelUp)
         } else {
@@ -1453,5 +1460,6 @@ class SurvivalEngine(
 
     companion object {
         private const val MAX_DT_SEC = 0.05f
+        private const val POST_LEVELUP_IFRAMES_SEC = 1.0f
     }
 }

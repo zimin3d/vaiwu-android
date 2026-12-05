@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import su.neit.vaiwu.Palette
 import su.neit.vaiwu.R
 import su.neit.vaiwu.VaiwuColors
@@ -85,6 +87,12 @@ fun SurvivalScreen(
         var lastFrameNs = 0L
         while (true) {
             withFrameNanos { frameNs ->
+                if (engine.currentPhase != SurvivalPhase.Running) {
+                    lastFrameNs = 0L
+                    inputX = 0f
+                    inputY = 0f
+                    return@withFrameNanos
+                }
                 if (lastFrameNs != 0L) {
                     val dt = (frameNs - lastFrameNs) / NANOS_PER_SECOND
                     val events = engine.step(dt, inputX, inputY, viewHalfW, viewHalfH)
@@ -431,10 +439,23 @@ private fun LevelUpOverlay(
     options: List<SurvivalUpgradeOption>,
     onSelect: (Int) -> Unit,
 ) {
+    // Brief grace delay prevents an accidental tap from the active thumb
+    // immediately dismissing the level-up picker before the player can read it.
+    var inputEnabled by remember(runLevel) { mutableStateOf(false) }
+    LaunchedEffect(runLevel) {
+        delay(350L)
+        inputEnabled = true
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(Palette.Background).copy(alpha = 0.82f))
+            .background(Color(Palette.Background).copy(alpha = 0.86f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            )
             .padding(VaiwuSpacing.screenPadding),
         contentAlignment = Alignment.Center,
     ) {
@@ -463,7 +484,7 @@ private fun LevelUpOverlay(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onSelect(idx) },
+                        .clickable(enabled = inputEnabled) { onSelect(idx) },
                     shape = RoundedCornerShape(VaiwuRadius.card),
                     colors = CardDefaults.cardColors(containerColor = Color(Palette.SurfaceElevated)),
                     border = BorderStroke(1.5.dp, accentColor),

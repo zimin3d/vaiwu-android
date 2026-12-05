@@ -230,4 +230,48 @@ class SurvivalEngineTest {
         assertFalse(result!!.victory)
         assertEquals(0, result.hpLeft)
     }
+
+    @Test
+    fun levelUpPausesSimulationCompletelyAndGrantsPostChoiceInvulnerability() {
+        val engine = SurvivalEngine(
+            hero = testHero(
+                hp = 200,
+                maxHp = 200,
+                strength = 18,
+                magic = 18,
+                weaponId = WeaponId.MagicStaff,
+            ),
+            seed = 77L,
+        )
+        var reachedLevelUp = false
+        for (tick in 0 until 900) {
+            val ix = if ((tick / 40) % 2 == 0) 0.4f else -0.4f
+            val iy = if ((tick / 20) % 2 == 0) 0.3f else -0.3f
+            engine.step(0.05f, ix, iy)
+            if (engine.currentPhase == SurvivalPhase.LevelUp) {
+                reachedLevelUp = true
+                break
+            }
+        }
+        assertTrue("Expected to reach LevelUp phase", reachedLevelUp)
+
+        val atLevelUp = engine.snapshot()
+        // Stepping repeatedly while LevelUp is open must not advance time, move enemies, or deal damage
+        repeat(60) {
+            val events = engine.step(0.05f, 1f, 0f)
+            assertTrue("No sound events should fire during LevelUp pause", events.isEmpty())
+        }
+        val afterWait = engine.snapshot()
+        assertEquals(SurvivalPhase.LevelUp, afterWait.phase)
+        assertEquals(atLevelUp.elapsedSec, afterWait.elapsedSec, 0.0001f)
+        assertEquals(atLevelUp.hp, afterWait.hp)
+        assertEquals(atLevelUp.playerX, afterWait.playerX, 0.0001f)
+        assertEquals(atLevelUp.playerY, afterWait.playerY, 0.0001f)
+
+        // Choosing an upgrade resumes the run with brief grace invulnerability
+        assertTrue(engine.chooseUpgrade(0))
+        val resumed = engine.snapshot()
+        assertEquals(SurvivalPhase.Running, resumed.phase)
+        assertTrue("Player should get post-level-up grace i-frames", resumed.invulnerable)
+    }
 }

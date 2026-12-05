@@ -624,7 +624,7 @@
     <string name="survival_potion_short">HP</string>
     <string name="survival_skill_short">Навык</string>
     <string name="survival_levelup_title">Уровень %1$d!</string>
-    <string name="survival_levelup_subtitle">Выбери улучшение на этот забег</string>
+    <string name="survival_levelup_subtitle">Игра на паузе · выбери улучшение</string>
     <string name="survival_upgrade_new">НОВОЕ</string>
     <string name="survival_upgrade_level">Ур. %1$d</string>
     <string name="survival_paused_title">Пауза</string>
