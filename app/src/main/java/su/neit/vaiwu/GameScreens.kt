@@ -77,6 +77,7 @@ fun GamesScreen(
     onRps: () -> Unit,
     onMiniGame: (MiniGameKind, Int) -> Unit,
     onBattle: (Boolean) -> Unit,
+    onSurvival: () -> Unit = {},
     onGoHome: () -> Unit = {},
 ) {
     val canPlay = canPlayGames(pet)
@@ -142,6 +143,7 @@ fun GamesScreen(
             GameCardModel(R.string.rps_title, R.string.rps_win_hint) { onRps() },
             GameCardModel(R.string.battle_adventure, R.string.battle_adventure_reward) { onBattle(false) },
             GameCardModel(R.string.battle_dungeon, R.string.battle_dungeon_reward) { onBattle(true) },
+            GameCardModel(R.string.survival_title, R.string.survival_card_reward) { onSurvival() },
         )
         Column(
             modifier = Modifier.fillMaxWidth(),

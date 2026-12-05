@@ -63,6 +63,7 @@ enum class AppScreen {
     Rps,
     MiniGame,
     Battle,
+    Survival,
     Settings,
     Heroines,
     Help,

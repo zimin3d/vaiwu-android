@@ -1,0 +1,632 @@
+package su.neit.vaiwu.survival
+
+import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import su.neit.vaiwu.Emotion
+import su.neit.vaiwu.Palette
+import su.neit.vaiwu.characterIds
+import su.neit.vaiwu.combat.MonsterKind
+import su.neit.vaiwu.combat.elementColorArgb
+import su.neit.vaiwu.emotionIds
+import su.neit.vaiwu.loadAssetBitmap
+import su.neit.vaiwu.monsterAsset
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+private const val WORLD_TILE_SIZE = 128f
+private const val JOYSTICK_MAX_RADIUS_PX = 132f
+private const val JOYSTICK_DEADZONE_PX = 14f
+
+private val COVER_ASSETS = listOf(
+    "cover_boulder.png",
+    "cover_crystal.png",
+    "cover_pillar.png",
+    "cover_stump.png",
+)
+
+/**
+ * Full-bleed 60 FPS Compose Canvas for Survival mode.
+ *
+ * Renders the infinite scrolling arena, obstacles, pickups, enemies, heroine,
+ * projectiles, combat FX, and the floating touch joystick.
+ */
+@Composable
+fun SurvivalCanvas(
+    snapshot: SurvivalSnapshot,
+    onJoystickInput: (Float, Float) -> Unit,
+    onViewportChanged: (Float, Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val bitmaps = remember { mutableStateMapOf<String, Bitmap>() }
+    val characterSlug = characterIds.getOrElse(snapshot.characterId) { characterIds.first() }
+
+    val assetNames = remember(characterSlug) {
+        buildList {
+            add("sprite_${characterSlug}_${emotionIds[Emotion.Idle]}.png")
+            add("sprite_${characterSlug}_${emotionIds[Emotion.Sad]}.png")
+            add("sprite_${characterSlug}_${emotionIds[Emotion.Happy]}.png")
+            add("sprite_${characterSlug}_${emotionIds[Emotion.Dead]}.png")
+            MonsterKind.entries.forEach { add(monsterAsset(it.nativeId)) }
+            addAll(COVER_ASSETS)
+        }.distinct()
+    }
+
+    LaunchedEffect(assetNames) {
+        for (name in assetNames) {
+            if (bitmaps.containsKey(name)) continue
+            val decoded = withContext(Dispatchers.IO) { loadAssetBitmap(context.applicationContext, name) }
+            if (decoded != null) bitmaps[name] = decoded
+        }
+    }
+
+    var stickOrigin by remember { mutableStateOf<Offset?>(null) }
+    var stickKnob by remember { mutableStateOf<Offset?>(null) }
+    val currentOnInput by rememberUpdatedState(onJoystickInput)
+    val currentOnViewport by rememberUpdatedState(onViewportChanged)
+
+    val textPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { sz ->
+                if (sz.width > 0 && sz.height > 0) {
+                    val worldScale = computeWorldScale(sz.width.toFloat(), sz.height.toFloat())
+                    currentOnViewport(
+                        sz.width / (2f * worldScale),
+                        sz.height / (2f * worldScale),
+                    )
+                }
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val origin = down.position
+                    stickOrigin = origin
+                    stickKnob = origin
+                    currentOnInput(0f, 0f)
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                            ?: event.changes.firstOrNull()
+                        if (change == null || !change.pressed) {
+                            break
+                        }
+                        val delta = change.position - origin
+                        val dist = hypot(delta.x, delta.y)
+                        if (dist > JOYSTICK_DEADZONE_PX) {
+                            val clamped = dist.coerceAtMost(JOYSTICK_MAX_RADIUS_PX)
+                            val nx = delta.x / dist
+                            val ny = delta.y / dist
+                            val mag = (clamped / JOYSTICK_MAX_RADIUS_PX).coerceIn(0f, 1f)
+                            stickKnob = Offset(origin.x + nx * clamped, origin.y + ny * clamped)
+                            currentOnInput(nx * mag, ny * mag)
+                        } else {
+                            stickKnob = change.position
+                            currentOnInput(0f, 0f)
+                        }
+                        change.consume()
+                    }
+
+                    stickOrigin = null
+                    stickKnob = null
+                    currentOnInput(0f, 0f)
+                }
+            },
+    ) {
+        val worldScale = computeWorldScale(size.width, size.height)
+        val shakePx = if (snapshot.screenShake > 0.01f) {
+            sin(snapshot.elapsedSec * 58f) * snapshot.screenShake * 10f
+        } else {
+            0f
+        }
+        val centerX = size.width * 0.5f + shakePx
+        val centerY = size.height * 0.5f - shakePx * 0.5f
+        val camX = snapshot.playerX
+        val camY = snapshot.playerY
+
+        fun toScreen(wx: Float, wy: Float): Offset = Offset(
+            centerX + (wx - camX) * worldScale,
+            centerY + (wy - camY) * worldScale,
+        )
+
+        // 1. Infinite checkered ground
+        drawInfiniteFloor(camX, camY, centerX, centerY, worldScale)
+
+        // 2. Boss telegraphs & fire aura underneath actors
+        if (snapshot.fireAuraRadius > 0f) {
+            val p = toScreen(snapshot.playerX, snapshot.playerY)
+            val r = snapshot.fireAuraRadius * worldScale
+            val pulse = 0.88f + 0.12f * sin(snapshot.elapsedSec * 8f)
+            drawCircle(
+                color = Color(Palette.Warning).copy(alpha = 0.14f),
+                radius = r * pulse,
+                center = p,
+            )
+            drawCircle(
+                color = Color(Palette.Warning).copy(alpha = 0.55f),
+                radius = r * pulse,
+                center = p,
+                style = Stroke(width = 3f),
+            )
+        }
+
+        for (fx in snapshot.effects) {
+            if (fx.kind == SurvivalEffectKind.BossTelegraph) {
+                val p = toScreen(fx.x, fx.y)
+                val r = fx.radius * worldScale
+                drawCircle(
+                    color = Color(Palette.Danger).copy(alpha = 0.18f),
+                    radius = r,
+                    center = p,
+                )
+                drawCircle(
+                    color = Color(Palette.Danger).copy(alpha = 0.40f),
+                    radius = r * fx.progress,
+                    center = p,
+                )
+                drawCircle(
+                    color = Color(Palette.Danger).copy(alpha = 0.85f),
+                    radius = r,
+                    center = p,
+                    style = Stroke(width = 3f),
+                )
+            }
+        }
+
+        // 3. Pickups
+        for (pickup in snapshot.pickups) {
+            val p = toScreen(pickup.x, pickup.y)
+            drawPickup(p, pickup.kind, worldScale, snapshot.elapsedSec)
+        }
+
+        // 4. Obstacles
+        for (obs in snapshot.obstacles) {
+            val p = toScreen(obs.x, obs.y)
+            val rPx = obs.radius * worldScale
+            drawOval(
+                color = Color.Black.copy(alpha = 0.30f),
+                topLeft = Offset(p.x - rPx * 0.9f, p.y + rPx * 0.45f),
+                size = Size(rPx * 1.8f, rPx * 0.65f),
+            )
+            val asset = COVER_ASSETS.getOrElse(obs.assetIndex) { COVER_ASSETS.first() }
+            val bmp = bitmaps[asset]
+            if (bmp != null) {
+                drawBitmapCentered(bmp, p, rPx * 2.2f, flipX = false, alpha = 0.95f)
+            } else {
+                drawCircle(Color(Palette.SurfaceVariant), radius = rPx, center = p)
+                drawCircle(Color(Palette.Outline), radius = rPx, center = p, style = Stroke(2f))
+            }
+        }
+
+        // 5. Enemies (sorted by Y for depth)
+        val sortedEnemies = snapshot.enemies.sortedBy { it.y }
+        for (enemy in sortedEnemies) {
+            val p = toScreen(enemy.x, enemy.y)
+            val rPx = enemy.radius * worldScale
+            // Shadow
+            drawOval(
+                color = Color.Black.copy(alpha = 0.34f),
+                topLeft = Offset(p.x - rPx * 0.85f, p.y + rPx * 0.55f),
+                size = Size(rPx * 1.7f, rPx * 0.55f),
+            )
+            // Status halo
+            if (enemy.isBoss || enemy.isElite) {
+                drawCircle(
+                    color = Color(if (enemy.isBoss) Palette.Danger else Palette.Accent).copy(alpha = 0.35f),
+                    radius = rPx * 1.18f,
+                    center = p,
+                    style = Stroke(width = if (enemy.isBoss) 4f else 2.5f),
+                )
+            } else if (enemy.stunned) {
+                drawCircle(
+                    color = Color(Palette.Warning).copy(alpha = 0.65f),
+                    radius = rPx * 1.1f,
+                    center = p,
+                    style = Stroke(width = 2.5f),
+                )
+            } else if (enemy.slowed) {
+                drawCircle(
+                    color = Color(Palette.Info).copy(alpha = 0.55f),
+                    radius = rPx * 1.08f,
+                    center = p,
+                    style = Stroke(width = 2f),
+                )
+            }
+
+            val bmp = bitmaps[monsterAsset(enemy.kind.nativeId)]
+            if (bmp != null) {
+                drawBitmapCentered(
+                    bitmap = bmp,
+                    center = p,
+                    targetHeightPx = rPx * 2.35f,
+                    flipX = enemy.facingLeft,
+                    alpha = if (enemy.hitFlash) 0.55f else 1f,
+                )
+            } else {
+                drawCircle(
+                    color = if (enemy.hitFlash) Color.White else Color(Palette.Danger),
+                    radius = rPx,
+                    center = p,
+                )
+            }
+
+            // Compact HP bar for damaged / elite / boss enemies
+            if (enemy.hp < enemy.maxHp || enemy.isElite || enemy.isBoss) {
+                val barW = rPx * 1.8f
+                val barH = if (enemy.isBoss) 6f else 4f
+                val frac = (enemy.hp.toFloat() / max(1, enemy.maxHp)).coerceIn(0f, 1f)
+                val barTopLeft = Offset(p.x - barW * 0.5f, p.y - rPx * 1.35f)
+                drawRoundRect(
+                    color = Color(Palette.Background).copy(alpha = 0.85f),
+                    topLeft = barTopLeft,
+                    size = Size(barW, barH),
+                    cornerRadius = CornerRadius(barH * 0.5f),
+                )
+                drawRoundRect(
+                    color = Color(if (enemy.isBoss) Palette.Danger else Palette.Warning),
+                    topLeft = barTopLeft,
+                    size = Size(barW * frac, barH),
+                    cornerRadius = CornerRadius(barH * 0.5f),
+                )
+            }
+        }
+
+        // 6. Player heroine
+        val playerScreen = toScreen(snapshot.playerX, snapshot.playerY)
+        val playerRadiusPx = SurvivalCatalog.PLAYER_RADIUS * worldScale
+        val bobPx = if (snapshot.isMoving) sin(snapshot.walkCycleSec * 14f) * 3.5f * worldScale else 0f
+        drawOval(
+            color = Color.Black.copy(alpha = 0.38f),
+            topLeft = Offset(playerScreen.x - playerRadiusPx * 0.9f, playerScreen.y + playerRadiusPx * 0.65f),
+            size = Size(playerRadiusPx * 1.8f, playerRadiusPx * 0.55f),
+        )
+        if (snapshot.speedBoostActive) {
+            drawCircle(
+                color = Color(Palette.Secondary).copy(alpha = 0.32f),
+                radius = playerRadiusPx * 1.35f,
+                center = playerScreen,
+                style = Stroke(width = 3f),
+            )
+        }
+        val emotion = when {
+            snapshot.hp <= 0 -> Emotion.Dead
+            snapshot.hurtFlash || snapshot.hp.toFloat() / max(1, snapshot.maxHp) < 0.30f -> Emotion.Sad
+            else -> Emotion.Idle
+        }
+        val heroAsset = "sprite_${characterSlug}_${emotionIds[emotion]}.png"
+        val heroBmp = bitmaps[heroAsset] ?: bitmaps["sprite_${characterSlug}_${emotionIds[Emotion.Idle]}.png"]
+        val heroAlpha = when {
+            snapshot.hurtFlash -> 0.55f
+            snapshot.invulnerable -> if ((snapshot.elapsedSec * 16f).toInt() % 2 == 0) 0.65f else 1f
+            else -> 1f
+        }
+        if (heroBmp != null) {
+            drawBitmapCentered(
+                bitmap = heroBmp,
+                center = Offset(playerScreen.x, playerScreen.y - bobPx),
+                targetHeightPx = playerRadiusPx * 2.9f,
+                flipX = snapshot.facingLeft,
+                alpha = heroAlpha,
+            )
+        } else {
+            drawCircle(
+                color = Color(Palette.Primary).copy(alpha = heroAlpha),
+                radius = playerRadiusPx,
+                center = playerScreen,
+            )
+        }
+
+        // Player world-space mini HP bar under feet
+        val hpBarW = playerRadiusPx * 2.2f
+        val hpBarH = 6f
+        val hpFrac = (snapshot.hp.toFloat() / max(1, snapshot.maxHp)).coerceIn(0f, 1f)
+        val hpTopLeft = Offset(playerScreen.x - hpBarW * 0.5f, playerScreen.y + playerRadiusPx * 1.35f)
+        drawRoundRect(
+            color = Color(Palette.Background).copy(alpha = 0.85f),
+            topLeft = hpTopLeft,
+            size = Size(hpBarW, hpBarH),
+            cornerRadius = CornerRadius(3f),
+        )
+        drawRoundRect(
+            color = when {
+                hpFrac < 0.30f -> Color(Palette.Danger)
+                hpFrac < 0.60f -> Color(Palette.Warning)
+                else -> Color(Palette.Secondary)
+            },
+            topLeft = hpTopLeft,
+            size = Size(hpBarW * hpFrac, hpBarH),
+            cornerRadius = CornerRadius(3f),
+        )
+
+        // 7. Orbitals
+        for (orb in snapshot.orbitals) {
+            val p = toScreen(orb.x, orb.y)
+            val rPx = orb.radius * worldScale
+            val c = Color(elementColorArgb(orb.element))
+            drawCircle(c.copy(alpha = 0.30f), radius = rPx * 1.45f, center = p)
+            drawCircle(c, radius = rPx, center = p)
+            drawCircle(Color.White.copy(alpha = 0.8f), radius = rPx * 0.4f, center = p)
+        }
+
+        // 8. Projectiles
+        for (proj in snapshot.projectiles) {
+            val p = toScreen(proj.x, proj.y)
+            val rPx = proj.radius * worldScale
+            val c = if (proj.fromPlayer) Color(elementColorArgb(proj.element)) else Color(Palette.Danger)
+            drawCircle(c.copy(alpha = 0.32f), radius = rPx * 1.55f, center = p)
+            drawCircle(c, radius = rPx, center = p)
+            drawCircle(Color.White.copy(alpha = 0.85f), radius = rPx * 0.45f, center = p)
+        }
+
+        // 9. Combat FX & floating damage numbers
+        for (fx in snapshot.effects) {
+            val alpha = (1f - fx.progress).coerceIn(0f, 1f)
+            when (fx.kind) {
+                SurvivalEffectKind.RingWave -> {
+                    val p = toScreen(fx.x, fx.y)
+                    val r = fx.radius * worldScale * (0.25f + 0.75f * fx.progress)
+                    val c = Color(elementColorArgb(fx.element))
+                    drawCircle(c.copy(alpha = alpha * 0.25f), radius = r, center = p)
+                    drawCircle(c.copy(alpha = alpha * 0.85f), radius = r, center = p, style = Stroke(width = 4f))
+                }
+                SurvivalEffectKind.SlashArc -> {
+                    val p = toScreen(fx.x, fx.y)
+                    val r = fx.radius * worldScale
+                    val sweepDeg = 108f
+                    val startDeg = (fx.angleRad * 180f / PI.toFloat()) - sweepDeg * 0.5f
+                    drawArc(
+                        color = Color(Palette.Accent).copy(alpha = alpha * 0.85f),
+                        startAngle = startDeg,
+                        sweepAngle = sweepDeg,
+                        useCenter = false,
+                        topLeft = Offset(p.x - r, p.y - r),
+                        size = Size(r * 2f, r * 2f),
+                        style = Stroke(width = 14f * (1f - fx.progress * 0.5f), cap = StrokeCap.Round),
+                    )
+                }
+                SurvivalEffectKind.LightningBolt -> {
+                    val start = toScreen(fx.x, fx.y)
+                    val end = toScreen(fx.targetX, fx.targetY)
+                    val mid = Offset((start.x + end.x) * 0.5f + 14f, (start.y + end.y) * 0.5f)
+                    val path = Path().apply {
+                        moveTo(start.x, start.y)
+                        lineTo(mid.x, mid.y)
+                        lineTo(end.x, end.y)
+                    }
+                    drawPath(
+                        path = path,
+                        color = Color(Palette.Accent).copy(alpha = alpha),
+                        style = Stroke(width = 5f, cap = StrokeCap.Round),
+                    )
+                    drawCircle(
+                        color = Color(Palette.Info).copy(alpha = alpha * 0.45f),
+                        radius = fx.radius * worldScale * fx.progress,
+                        center = end,
+                        style = Stroke(width = 3f),
+                    )
+                }
+                SurvivalEffectKind.FloatingText -> {
+                    val p = toScreen(fx.x, fx.y)
+                    val label = if (fx.value < 0) "${fx.value}" else if (fx.element == su.neit.vaiwu.combat.Element.Light) "+${fx.value}" else "${fx.value}"
+                    textPaint.textSize = (if (fx.isCrit) 26f else 19f) * worldScale.coerceIn(0.85f, 1.35f)
+                    textPaint.color = when {
+                        fx.value < 0 -> Palette.Danger.toInt()
+                        fx.element == su.neit.vaiwu.combat.Element.Light -> Palette.Secondary.toInt()
+                        fx.isCrit -> Palette.Accent.toInt()
+                        else -> Palette.TextPrimary.toInt()
+                    }
+                    textPaint.alpha = (alpha * 255f).roundToInt().coerceIn(0, 255)
+                    drawContext.canvas.nativeCanvas.drawText(label, p.x, p.y, textPaint)
+                }
+                SurvivalEffectKind.BossTelegraph -> Unit
+            }
+        }
+
+        // 10. Floating virtual joystick indicator
+        val origin = stickOrigin
+        val knob = stickKnob
+        if (origin != null && knob != null && snapshot.phase == SurvivalPhase.Running) {
+            drawCircle(
+                color = Color(Palette.Primary).copy(alpha = 0.14f),
+                radius = JOYSTICK_MAX_RADIUS_PX,
+                center = origin,
+            )
+            drawCircle(
+                color = Color(Palette.Primary).copy(alpha = 0.42f),
+                radius = JOYSTICK_MAX_RADIUS_PX,
+                center = origin,
+                style = Stroke(width = 3f),
+            )
+            drawCircle(
+                color = Color(Palette.Primary).copy(alpha = 0.72f),
+                radius = 34f,
+                center = knob,
+            )
+        }
+    }
+}
+
+private fun computeWorldScale(widthPx: Float, heightPx: Float): Float {
+    val shortSide = minOf(widthPx, heightPx).coerceAtLeast(320f)
+    return (shortSide / 460f).coerceIn(0.85f, 2.2f)
+}
+
+private fun DrawScope.drawInfiniteFloor(
+    camX: Float,
+    camY: Float,
+    centerX: Float,
+    centerY: Float,
+    worldScale: Float,
+) {
+    val tilePx = WORLD_TILE_SIZE * worldScale
+    val minTx = floor((camX - centerX / worldScale) / WORLD_TILE_SIZE).toInt() - 1
+    val maxTx = floor((camX + (size.width - centerX) / worldScale) / WORLD_TILE_SIZE).toInt() + 1
+    val minTy = floor((camY - centerY / worldScale) / WORLD_TILE_SIZE).toInt() - 1
+    val maxTy = floor((camY + (size.height - centerY) / worldScale) / WORLD_TILE_SIZE).toInt() + 1
+
+    val tileA = Color(Palette.Background)
+    val tileB = Color(Palette.Surface)
+    val gridLine = Color(Palette.OutlineMuted).copy(alpha = 0.22f)
+
+    for (ty in minTy..maxTy) {
+        val screenY = centerY + (ty * WORLD_TILE_SIZE - camY) * worldScale
+        for (tx in minTx..maxTx) {
+            val screenX = centerX + (tx * WORLD_TILE_SIZE - camX) * worldScale
+            val isEven = ((tx + ty) and 1) == 0
+            drawRect(
+                color = if (isEven) tileA else tileB,
+                topLeft = Offset(screenX, screenY),
+                size = Size(tilePx + 1f, tilePx + 1f),
+            )
+            drawRect(
+                color = gridLine,
+                topLeft = Offset(screenX, screenY),
+                size = Size(tilePx, tilePx),
+                style = Stroke(width = 1f),
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawPickup(
+    center: Offset,
+    kind: SurvivalPickupKind,
+    worldScale: Float,
+    elapsedSec: Float,
+) {
+    val pulse = 1f + 0.12f * sin(elapsedSec * 7f)
+    when (kind) {
+        SurvivalPickupKind.XpGem -> {
+            val r = 7f * worldScale * pulse
+            drawDiamond(center, r, Color(Palette.Info))
+        }
+        SurvivalPickupKind.LargeXpGem -> {
+            val r = 11f * worldScale * pulse
+            drawDiamond(center, r, Color(Palette.Primary))
+        }
+        SurvivalPickupKind.Coin -> {
+            val r = 8f * worldScale
+            drawCircle(Color(Palette.Accent), radius = r, center = center)
+            drawCircle(Color(Palette.OnAccent), radius = r, center = center, style = Stroke(1.5f))
+        }
+        SurvivalPickupKind.Heart -> {
+            val r = 9f * worldScale * pulse
+            drawCircle(Color(Palette.HeartTint), radius = r, center = center)
+            drawCircle(Color.White.copy(alpha = 0.7f), radius = r * 0.35f, center = Offset(center.x - r * 0.25f, center.y - r * 0.25f))
+        }
+        SurvivalPickupKind.Magnet -> {
+            val r = 10f * worldScale * pulse
+            drawCircle(Color(Palette.Secondary), radius = r, center = center, style = Stroke(width = 3.5f))
+            drawCircle(Color(Palette.Info), radius = r * 0.45f, center = center)
+        }
+        SurvivalPickupKind.Chest -> {
+            val w = 24f * worldScale * pulse
+            val h = 18f * worldScale * pulse
+            drawRoundRect(
+                color = Color(Palette.Accent),
+                topLeft = Offset(center.x - w * 0.5f, center.y - h * 0.5f),
+                size = Size(w, h),
+                cornerRadius = CornerRadius(4f),
+            )
+            drawRoundRect(
+                color = Color(Palette.OnAccent),
+                topLeft = Offset(center.x - w * 0.5f, center.y - h * 0.5f),
+                size = Size(w, h),
+                cornerRadius = CornerRadius(4f),
+                style = Stroke(width = 2.5f),
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawDiamond(center: Offset, radius: Float, color: Color) {
+    val path = Path().apply {
+        moveTo(center.x, center.y - radius)
+        lineTo(center.x + radius * 0.78f, center.y)
+        lineTo(center.x, center.y + radius)
+        lineTo(center.x - radius * 0.78f, center.y)
+        close()
+    }
+    drawPath(path, color = color)
+    drawPath(path, color = Color.White.copy(alpha = 0.55f), style = Stroke(width = 1.5f))
+}
+
+private fun DrawScope.drawBitmapCentered(
+    bitmap: Bitmap,
+    center: Offset,
+    targetHeightPx: Float,
+    flipX: Boolean,
+    alpha: Float,
+) {
+    if (bitmap.height <= 0 || bitmap.width <= 0) return
+    val aspect = bitmap.width.toFloat() / bitmap.height.toFloat()
+    val drawH = targetHeightPx.roundToInt().coerceAtLeast(16)
+    val drawW = (targetHeightPx * aspect).roundToInt().coerceAtLeast(16)
+    val dstOffset = IntOffset(
+        (center.x - drawW * 0.5f).roundToInt(),
+        (center.y - drawH * 0.5f).roundToInt(),
+    )
+    val dstSize = IntSize(drawW, drawH)
+    if (flipX) {
+        scale(scaleX = -1f, scaleY = 1f, pivot = center) {
+            drawImage(
+                image = bitmap.asImageBitmap(),
+                dstOffset = dstOffset,
+                dstSize = dstSize,
+                alpha = alpha,
+            )
+        }
+    } else {
+        drawImage(
+            image = bitmap.asImageBitmap(),
+            dstOffset = dstOffset,
+            dstSize = dstSize,
+            alpha = alpha,
+        )
+    }
+}

@@ -2,6 +2,7 @@ package su.neit.vaiwu
 
 import su.neit.vaiwu.combat.TacticalBattleScreen
 import su.neit.vaiwu.combat.TacticalBattleSession
+import su.neit.vaiwu.survival.SurvivalScreen
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -108,6 +109,8 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
     val rpsResult by viewModel.rpsResult.collectAsStateWithLifecycle()
     val miniGame by viewModel.miniGame.collectAsStateWithLifecycle()
     val tacticalBattle by viewModel.tacticalBattle.collectAsStateWithLifecycle()
+    val survivalEngine by viewModel.survivalEngine.collectAsStateWithLifecycle()
+    val survivalSettled by viewModel.survivalSettled.collectAsStateWithLifecycle()
     val coachEnabled by viewModel.coachEnabled.collectAsStateWithLifecycle()
     val battleFastMode by viewModel.battleFastMode.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
@@ -124,7 +127,8 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
     val snackbarHostState = remember { SnackbarHostState() }
     val pet = snapshot
     val currentTab = screen.tab
-    val roundActive = isTacticalRoundActive(screen, rpsResult, miniGame, tacticalBattle)
+    val survivalActive = survivalEngine != null && !survivalSettled
+    val roundActive = isTacticalRoundActive(screen, rpsResult, miniGame, tacticalBattle, survivalActive)
 
     LaunchedEffect(systemMessage?.id) {
         val message = systemMessage ?: return@LaunchedEffect
@@ -220,6 +224,7 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                 onRps = viewModel::startRps,
                                 onMiniGame = { kind, melodyLength -> viewModel.startMiniGame(kind, melodyLength) },
                                 onBattle = viewModel::startBattle,
+                                onSurvival = viewModel::startSurvival,
                                 onGoHome = viewModel::openHome,
                             )
                             AppScreen.Pet -> PetScreen(
@@ -302,6 +307,28 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                     onToggleCoach = viewModel::setCoachEnabled,
                                     onToggleFast = viewModel::setBattleFastMode,
                                     onEventSound = viewModel::playCombatEventSfx,
+                                )
+                            }
+                            AppScreen.Survival -> survivalEngine?.let { engine ->
+                                SurvivalScreen(
+                                    engine = engine,
+                                    onSoundEvent = viewModel::playSurvivalSfx,
+                                    onFinished = viewModel::finishSurvival,
+                                    onPlayAgain = viewModel::startSurvival,
+                                    onExit = {
+                                        if (isTacticalRoundActive(
+                                                AppScreen.Survival,
+                                                rpsResult,
+                                                miniGame,
+                                                tacticalBattle,
+                                                survivalActive,
+                                            )
+                                        ) {
+                                            confirmingExit = true
+                                        } else {
+                                            viewModel.openHome()
+                                        }
+                                    },
                                 )
                             }
                             AppScreen.Settings -> SettingsScreen(
@@ -443,6 +470,7 @@ internal fun screenTitleRes(screen: AppScreen): Int = when (screen) {
     AppScreen.Rps -> R.string.rps_title
     AppScreen.MiniGame -> R.string.mini_title
     AppScreen.Battle -> R.string.battle_adventure
+    AppScreen.Survival -> R.string.survival_title
     AppScreen.Settings -> R.string.settings_title
     AppScreen.Heroines -> R.string.heroines_title
     AppScreen.Help -> R.string.help_title

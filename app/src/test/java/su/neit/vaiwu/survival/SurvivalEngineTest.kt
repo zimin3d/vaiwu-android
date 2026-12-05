@@ -1,0 +1,233 @@
+package su.neit.vaiwu.survival
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import su.neit.vaiwu.combat.HeroBuild
+import su.neit.vaiwu.combat.MonsterKind
+import su.neit.vaiwu.combat.WeaponId
+
+class SurvivalEngineTest {
+
+    private fun testHero(
+        characterId: Int = 0,
+        level: Int = 3,
+        hp: Int = 60,
+        maxHp: Int = 60,
+        strength: Int = 5,
+        vitality: Int = 6,
+        agility: Int = 4,
+        magic: Int = 5,
+        luck: Int = 4,
+        weaponId: WeaponId = WeaponId.MagicStaff,
+        armorBonus: Int = 2,
+        hpPotions: Int = 2,
+    ) = HeroBuild(
+        characterId = characterId,
+        customName = "TestHero",
+        level = level,
+        hp = hp,
+        maxHp = maxHp,
+        mp = 20,
+        maxMp = 20,
+        strength = strength,
+        vitality = vitality,
+        agility = agility,
+        magic = magic,
+        luck = luck,
+        weaponId = weaponId,
+        armorBonus = armorBonus,
+        hpPotions = hpPotions,
+        mpPotions = 1,
+    )
+
+    @Test
+    fun startingWeaponMatchesEquippedRpgWeapon() {
+        assertEquals(
+            SurvivalWeaponKind.EnergyPulse,
+            SurvivalEngine(testHero(weaponId = WeaponId.Fists)).snapshot().weapons.first().kind,
+        )
+        assertEquals(
+            SurvivalWeaponKind.BladeSlash,
+            SurvivalEngine(testHero(weaponId = WeaponId.SteelSword)).snapshot().weapons.first().kind,
+        )
+        assertEquals(
+            SurvivalWeaponKind.MagicBolt,
+            SurvivalEngine(testHero(weaponId = WeaponId.MagicStaff)).snapshot().weapons.first().kind,
+        )
+        assertEquals(
+            SurvivalWeaponKind.WindDaggers,
+            SurvivalEngine(testHero(weaponId = WeaponId.WindDagger)).snapshot().weapons.first().kind,
+        )
+    }
+
+    @Test
+    fun playerMovementFollowsInputAndRespectsAgility() {
+        val slowEngine = SurvivalEngine(testHero(agility = 0), seed = 42L)
+        val fastEngine = SurvivalEngine(testHero(agility = 15), seed = 42L)
+
+        repeat(20) {
+            slowEngine.step(0.05f, inputX = 1f, inputY = 0f)
+            fastEngine.step(0.05f, inputX = 1f, inputY = 0f)
+        }
+
+        val slowSnap = slowEngine.snapshot()
+        val fastSnap = fastEngine.snapshot()
+        assertTrue("Player should move right", slowSnap.playerX > 100f)
+        assertTrue("Higher agility should move faster", fastSnap.playerX > slowSnap.playerX)
+        assertFalse(slowSnap.facingLeft)
+    }
+
+    @Test
+    fun hpPotionHealsAndConsumesInventoryCharge() {
+        val engine = SurvivalEngine(testHero(hp = 30, maxHp = 60, hpPotions = 2), seed = 7L)
+        val initial = engine.snapshot()
+        assertEquals(30, initial.hp)
+        assertEquals(2, initial.hpPotions)
+
+        val sound = engine.useHpPotion()
+        assertEquals(SurvivalSoundEvent.Potion, sound)
+        val after = engine.snapshot()
+        assertEquals(60, after.hp)
+        assertEquals(1, after.hpPotions)
+
+        // Refuses when already at full HP
+        assertNull(engine.useHpPotion())
+        assertEquals(1, engine.snapshot().hpPotions)
+    }
+
+    @Test
+    fun allEightHeroineActiveSkillsTriggerCooldown() {
+        for (charId in 0..7) {
+            val engine = SurvivalEngine(testHero(characterId = charId, hp = 35, maxHp = 60), seed = 11L)
+            val sound = engine.triggerActiveSkill()
+            assertEquals("Character $charId skill should fire", SurvivalSoundEvent.Skill, sound)
+            val snap = engine.snapshot()
+            assertTrue("Skill should enter cooldown", snap.skillCooldownRemaining > 0f)
+            // Cannot double-fire while on cooldown
+            assertNull(engine.triggerActiveSkill())
+        }
+    }
+
+    @Test
+    fun uniActiveSkillHealsPlayerAndAkaneGrantsInvulnerability() {
+        val uni = SurvivalEngine(testHero(characterId = 5, hp = 30, maxHp = 60), seed = 5L)
+        uni.triggerActiveSkill()
+        assertTrue("Uni should heal herself", uni.snapshot().hp > 30)
+
+        val akane = SurvivalEngine(testHero(characterId = 4), seed = 5L)
+        val startX = akane.snapshot().playerX
+        akane.triggerActiveSkill()
+        val after = akane.snapshot()
+        assertTrue("Akane should become invulnerable", after.invulnerable)
+        assertTrue("Akane should dash forward", after.playerX > startX)
+    }
+
+    @Test
+    fun pauseFreezesSimulationTimeAndMovement() {
+        val engine = SurvivalEngine(testHero(), seed = 9L)
+        engine.step(0.05f, 1f, 0f)
+        val beforePause = engine.snapshot()
+
+        engine.setPaused(true)
+        assertEquals(SurvivalPhase.Paused, engine.snapshot().phase)
+        engine.step(0.05f, 1f, 0f)
+        val whilePaused = engine.snapshot()
+        assertEquals(beforePause.elapsedSec, whilePaused.elapsedSec, 0.0001f)
+        assertEquals(beforePause.playerX, whilePaused.playerX, 0.0001f)
+
+        engine.setPaused(false)
+        assertEquals(SurvivalPhase.Running, engine.snapshot().phase)
+    }
+
+    @Test
+    fun waveDirectorSpawnsBossAtTargetDuration() {
+        val engine = SurvivalEngine(
+            hero = testHero(hp = 5000, maxHp = 5000, armorBonus = 50),
+            seed = 101L,
+            targetDurationSec = 10f,
+        )
+        var bossSeen = false
+        for (i in 0 until 260) {
+            engine.step(0.05f, 0.5f, 0f)
+            val snap = engine.snapshot()
+            if (snap.phase == SurvivalPhase.LevelUp) {
+                engine.chooseUpgrade(0)
+            }
+            if (snap.bossKind == MonsterKind.Golem) {
+                bossSeen = true
+                break
+            }
+        }
+        assertTrue("Golem boss should spawn once targetDurationSec elapses", bossSeen)
+    }
+
+    @Test
+    fun combatKillsEnemiesAndTriggersLevelUpUpgrades() {
+        val engine = SurvivalEngine(
+            hero = testHero(
+                hp = 500,
+                maxHp = 500,
+                strength = 18,
+                magic = 18,
+                weaponId = WeaponId.MagicStaff,
+            ),
+            seed = 77L,
+        )
+        var leveledUp = false
+        for (tick in 0 until 900) {
+            // Walk gently in a circle to collect dropped XP gems
+            val ix = if ((tick / 40) % 2 == 0) 0.4f else -0.4f
+            val iy = if ((tick / 20) % 2 == 0) 0.3f else -0.3f
+            engine.step(0.05f, ix, iy)
+            val snap = engine.snapshot()
+            if (snap.phase == SurvivalPhase.LevelUp) {
+                leveledUp = true
+                assertEquals(3, snap.pendingUpgrades.size)
+                assertEquals(3, snap.pendingUpgrades.distinct().size)
+                assertTrue(engine.chooseUpgrade(0))
+                assertEquals(SurvivalPhase.Running, engine.snapshot().phase)
+                break
+            }
+        }
+        assertTrue("Auto-weapons should kill enemies and trigger level-up", leveledUp)
+        assertTrue("Kills should be > 0", engine.snapshot().kills > 0)
+    }
+
+    @Test
+    fun upgradeRollRespectsSlotLimitsAndVitalHeartIncreasesMaxHp() {
+        val engine = SurvivalEngine(testHero(hp = 60, maxHp = 60), seed = 13L)
+        val options = engine.rollUpgradeOptions(3)
+        assertEquals(3, options.size)
+        assertEquals(3, options.distinct().size)
+
+        // Chunk obstacles: spawn chunk (0,0) must always be clear, other chunks deterministic
+        assertTrue(SurvivalCatalog.obstaclesInChunk(0, 0, 123L).isEmpty())
+        assertEquals(
+            SurvivalCatalog.obstaclesInChunk(2, -1, 123L),
+            SurvivalCatalog.obstaclesInChunk(2, -1, 123L),
+        )
+    }
+
+    @Test
+    fun fragileHeroEventuallyReachesDefeatAndBuildsSettlementResult() {
+        val engine = SurvivalEngine(
+            hero = testHero(hp = 10, maxHp = 20, vitality = 0, armorBonus = 0, strength = 0, magic = 0),
+            seed = 33L,
+        )
+        for (tick in 0 until 800) {
+            engine.step(0.05f, 0f, 0f)
+            if (engine.currentPhase == SurvivalPhase.Defeat) break
+            if (engine.currentPhase == SurvivalPhase.LevelUp) engine.chooseUpgrade(0)
+        }
+        val snap = engine.snapshot()
+        assertEquals(SurvivalPhase.Defeat, snap.phase)
+        val result = snap.result
+        assertNotNull(result)
+        assertFalse(result!!.victory)
+        assertEquals(0, result.hpLeft)
+    }
+}

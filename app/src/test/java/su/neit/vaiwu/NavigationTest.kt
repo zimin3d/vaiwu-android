@@ -156,4 +156,20 @@ class NavigationTest {
         val resting = finished.copy(dungeon = true, awaitingRest = true)
         assertEquals(true, isTacticalRoundActive(AppScreen.Battle, null, null, resting))
     }
+
+    @Test
+    fun survivalScreenNavigationAndActiveRoundGuard() {
+        assertEquals(null, AppScreen.Survival.tab)
+        assertEquals(true, AppScreen.Survival.isFocusScreen)
+        assertEquals(AppScreen.Games, AppScreen.Survival.parentScreen)
+        assertEquals(AppScreen.Games, backTarget(AppScreen.Survival, listOf(AppScreen.Games)))
+        assertEquals(
+            true,
+            isTacticalRoundActive(AppScreen.Survival, null, null, null, survivalActive = true),
+        )
+        assertEquals(
+            false,
+            isTacticalRoundActive(AppScreen.Survival, null, null, null, survivalActive = false),
+        )
+    }
 }

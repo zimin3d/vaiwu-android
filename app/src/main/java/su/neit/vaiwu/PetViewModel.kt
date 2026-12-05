@@ -17,6 +17,9 @@ import su.neit.vaiwu.combat.CombatWinner
 import su.neit.vaiwu.combat.EncounterBuilder
 import su.neit.vaiwu.combat.TacticalBattleSession
 import su.neit.vaiwu.combat.TacticalCombat
+import su.neit.vaiwu.survival.SurvivalEngine
+import su.neit.vaiwu.survival.SurvivalResult
+import su.neit.vaiwu.survival.SurvivalSoundEvent
 import java.io.File
 
 sealed interface UpdateUiState {
@@ -163,6 +166,12 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     private val _tacticalBattle = MutableStateFlow<TacticalBattleSession?>(null)
     val tacticalBattle: StateFlow<TacticalBattleSession?> = _tacticalBattle.asStateFlow()
 
+    private val _survivalEngine = MutableStateFlow<SurvivalEngine?>(null)
+    val survivalEngine: StateFlow<SurvivalEngine?> = _survivalEngine.asStateFlow()
+
+    private val _survivalSettled = MutableStateFlow(false)
+    val survivalSettled: StateFlow<Boolean> = _survivalSettled.asStateFlow()
+
     private val _coachEnabled = MutableStateFlow(settingsStore.getBoolean(CoachPreference, true))
     val coachEnabled: StateFlow<Boolean> = _coachEnabled.asStateFlow()
 
@@ -223,7 +232,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             // Loading resets the in-progress round, so the RPS screen would
             // otherwise accept a choice that the native side rejects.
             if (_screen.value == AppScreen.Rps || _screen.value == AppScreen.MiniGame ||
-                _screen.value == AppScreen.Battle
+                _screen.value == AppScreen.Battle || _screen.value == AppScreen.Survival
             ) {
                 _screen.value = AppScreen.Home
             }
@@ -231,6 +240,8 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             _miniGame.value = null
             _battle.value = null
             _tacticalBattle.value = null
+            _survivalEngine.value = null
+            _survivalSettled.value = false
         }
     }
 
@@ -395,6 +406,14 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             pet.leaveBattle()
             _battle.value = null
             _tacticalBattle.value = null
+            savePet()
+        }
+        if (_screen.value == AppScreen.Survival) {
+            if (!_survivalSettled.value) {
+                pet.cancelPlay()
+            }
+            _survivalEngine.value = null
+            _survivalSettled.value = false
             savePet()
         }
         _rpsResult.value = null
@@ -581,6 +600,78 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playCombatEventSfx(event: CombatEvent) {
         playSfx(sfxForCombatEvent(event))
+    }
+
+    /** Launches a new real-time Survival run using the pet's RPG stats, gear, and potions. */
+    fun startSurvival() {
+        val result = pet.startPlay()
+        refreshPet()
+        val currentPet = _snapshot.value
+        if (result != ActionResult.Ok || currentPet == null || currentPet.lifeState != LifeState.Awake) {
+            if (result == ActionResult.Ok) {
+                pet.cancelPlay()
+            }
+            postSystemMessage(
+                if (currentPet?.lifeState == LifeState.Sleeping) {
+                    text(R.string.not_enough_energy_adventure)
+                } else {
+                    actionMessage(result)
+                },
+            )
+            playSfx(Sfx.Tap)
+        } else {
+            val inv = pet.inventory()
+            _inventory.value = inv
+            val hero = EncounterBuilder.heroBuildFromSnapshots(currentPet, inv)
+            _survivalEngine.value = SurvivalEngine(hero = hero, seed = System.nanoTime())
+            _survivalSettled.value = false
+            openFocus(AppScreen.Survival)
+            postSystemMessage(text(R.string.survival_started))
+            playSfx(Sfx.Encounter)
+        }
+        savePet()
+    }
+
+    /** Settles a completed Survival run into native pet RPG state (HP, potions, XP, coins). */
+    fun finishSurvival(result: SurvivalResult) {
+        if (_survivalSettled.value) return
+        _survivalSettled.value = true
+        val inv = _inventory.value ?: pet.inventory()
+        val outcome = if (result.victory) BattleOutcome.Victory else BattleOutcome.Defeat
+        pet.settleTacticalBattle(
+            outcome = outcome,
+            hpLeft = result.hpLeft,
+            mpLeft = inv.mp,
+            potionsLeft = result.potionsLeft,
+            mpPotionsLeft = inv.mpPotions,
+            xpGained = result.xpEarned,
+            goldDelta = result.coinsEarned,
+            applyPlayOutcome = true,
+        )
+        refreshPet()
+        refreshEconomy()
+        if (result.victory) {
+            postSpeech(phraseFor(PhraseContext.Victory) ?: text(R.string.survival_result_victory))
+        } else {
+            postSpeech(phraseFor(PhraseContext.Fainted) ?: text(R.string.survival_result_defeat))
+        }
+        savePet()
+    }
+
+    fun playSurvivalSfx(event: SurvivalSoundEvent) {
+        val sfx = when (event) {
+            SurvivalSoundEvent.Hit -> Sfx.Hit
+            SurvivalSoundEvent.Crit -> Sfx.Crit
+            SurvivalSoundEvent.Magic, SurvivalSoundEvent.Skill -> Sfx.Magic
+            SurvivalSoundEvent.Hurt -> Sfx.Hurt
+            SurvivalSoundEvent.Pickup -> Sfx.Tap
+            SurvivalSoundEvent.LevelUp -> Sfx.PlayStart
+            SurvivalSoundEvent.BossSpawn -> Sfx.Encounter
+            SurvivalSoundEvent.Victory -> Sfx.Win
+            SurvivalSoundEvent.Defeat -> Sfx.Lose
+            SurvivalSoundEvent.Potion -> Sfx.Feed
+        }
+        playSfx(sfx)
     }
 
     /** Commits a finished tactical room's HP/MP, potions, XP, gold, and dungeon chest rewards to native state. */
