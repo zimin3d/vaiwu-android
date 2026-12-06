@@ -117,4 +117,23 @@ class ProgressModelsTest {
         val decoded = ProgressStore.decode(ProgressStore.encode(original))
         assertEquals(original, decoded)
     }
+
+    @Test
+    fun progressStoreHandlesPartialJsonAndUnknownFields() {
+        val raw = """
+            {
+              "careActions": 7,
+              "perfectCareReached": true,
+              "maxDaysTogether": 0,
+              "futureField": {"nested": [1, 2, null]},
+              "claimed": ["care_first_steps", ""]
+            }
+        """.trimIndent()
+        val decoded = ProgressStore.decode(raw)
+        assertEquals(7, decoded.stats.careActions)
+        assertTrue(decoded.stats.perfectCareReached)
+        assertEquals(1, decoded.stats.maxDaysTogether)
+        assertEquals(setOf("care_first_steps"), decoded.claimedIds)
+        assertEquals(emptySet<String>(), decoded.announcedIds)
+    }
 }
