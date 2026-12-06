@@ -18,6 +18,8 @@ import su.neit.vaiwu.combat.EncounterBuilder
 import su.neit.vaiwu.combat.TacticalBattleSession
 import su.neit.vaiwu.combat.TacticalCombat
 import su.neit.vaiwu.survival.SurvivalEngine
+import su.neit.vaiwu.survival.SurvivalMapKind
+import su.neit.vaiwu.survival.SurvivalMode
 import su.neit.vaiwu.survival.SurvivalResult
 import su.neit.vaiwu.survival.SurvivalSoundEvent
 import java.io.File
@@ -181,6 +183,12 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _survivalSettled = MutableStateFlow(false)
     val survivalSettled: StateFlow<Boolean> = _survivalSettled.asStateFlow()
+
+    private val _selectedSurvivalMode = MutableStateFlow(SurvivalMode.Classic)
+    val selectedSurvivalMode: StateFlow<SurvivalMode> = _selectedSurvivalMode.asStateFlow()
+
+    private val _selectedSurvivalMap = MutableStateFlow(SurvivalMapKind.StoneRuins)
+    val selectedSurvivalMap: StateFlow<SurvivalMapKind> = _selectedSurvivalMap.asStateFlow()
 
     private val _coachEnabled = MutableStateFlow(settingsStore.getBoolean(CoachPreference, true))
     val coachEnabled: StateFlow<Boolean> = _coachEnabled.asStateFlow()
@@ -691,8 +699,33 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         playSfx(sfxForCombatEvent(event))
     }
 
+    /** Opens the Survival pre-run menu where the player chooses mode and map. */
+    fun openSurvivalMenu() {
+        _survivalEngine.value = null
+        _survivalSettled.value = false
+        if (_screen.value != AppScreen.Survival) {
+            openFocus(AppScreen.Survival)
+        }
+        playSfx(Sfx.Tap)
+    }
+
+    fun selectSurvivalMode(mode: SurvivalMode) {
+        _selectedSurvivalMode.value = mode
+        playSfx(Sfx.Tap)
+    }
+
+    fun selectSurvivalMap(mapKind: SurvivalMapKind) {
+        _selectedSurvivalMap.value = mapKind
+        playSfx(Sfx.Tap)
+    }
+
     /** Launches a new real-time Survival run using the pet's RPG stats, gear, and potions. */
-    fun startSurvival() {
+    fun startSurvival(
+        mode: SurvivalMode = _selectedSurvivalMode.value,
+        mapKind: SurvivalMapKind = _selectedSurvivalMap.value,
+    ) {
+        _selectedSurvivalMode.value = mode
+        _selectedSurvivalMap.value = mapKind
         val result = pet.startPlay()
         refreshPet()
         val currentPet = _snapshot.value
@@ -712,9 +745,16 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             val inv = pet.inventory()
             _inventory.value = inv
             val hero = EncounterBuilder.heroBuildFromSnapshots(currentPet, inv)
-            _survivalEngine.value = SurvivalEngine(hero = hero, seed = System.nanoTime())
+            _survivalEngine.value = SurvivalEngine(
+                hero = hero,
+                seed = System.nanoTime(),
+                mode = mode,
+                mapKind = mapKind,
+            )
             _survivalSettled.value = false
-            openFocus(AppScreen.Survival)
+            if (_screen.value != AppScreen.Survival) {
+                openFocus(AppScreen.Survival)
+            }
             postSystemMessage(text(R.string.survival_started))
             playSfx(Sfx.Encounter)
         }

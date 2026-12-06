@@ -2,6 +2,7 @@ package su.neit.vaiwu
 
 import su.neit.vaiwu.combat.TacticalBattleScreen
 import su.neit.vaiwu.combat.TacticalBattleSession
+import su.neit.vaiwu.survival.SurvivalLobbyScreen
 import su.neit.vaiwu.survival.SurvivalScreen
 
 import androidx.activity.compose.BackHandler
@@ -112,6 +113,8 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
     val tacticalBattle by viewModel.tacticalBattle.collectAsStateWithLifecycle()
     val survivalEngine by viewModel.survivalEngine.collectAsStateWithLifecycle()
     val survivalSettled by viewModel.survivalSettled.collectAsStateWithLifecycle()
+    val selectedSurvivalMode by viewModel.selectedSurvivalMode.collectAsStateWithLifecycle()
+    val selectedSurvivalMap by viewModel.selectedSurvivalMap.collectAsStateWithLifecycle()
     val coachEnabled by viewModel.coachEnabled.collectAsStateWithLifecycle()
     val battleFastMode by viewModel.battleFastMode.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
@@ -237,7 +240,7 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                 onRps = viewModel::startRps,
                                 onMiniGame = { kind, melodyLength -> viewModel.startMiniGame(kind, melodyLength) },
                                 onBattle = viewModel::startBattle,
-                                onSurvival = viewModel::startSurvival,
+                                onSurvival = viewModel::openSurvivalMenu,
                                 onGoHome = viewModel::openHome,
                             )
                             AppScreen.Pet -> PetScreen(
@@ -324,27 +327,39 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                     onEventSound = viewModel::playCombatEventSfx,
                                 )
                             }
-                            AppScreen.Survival -> survivalEngine?.let { engine ->
-                                SurvivalScreen(
-                                    engine = engine,
-                                    onSoundEvent = viewModel::playSurvivalSfx,
-                                    onFinished = viewModel::finishSurvival,
-                                    onPlayAgain = viewModel::startSurvival,
-                                    onExit = {
-                                        if (isTacticalRoundActive(
-                                                AppScreen.Survival,
-                                                rpsResult,
-                                                miniGame,
-                                                tacticalBattle,
-                                                survivalActive,
-                                            )
-                                        ) {
-                                            confirmingExit = true
-                                        } else {
-                                            viewModel.openHome()
-                                        }
-                                    },
-                                )
+                            AppScreen.Survival -> {
+                                val engine = survivalEngine
+                                if (engine != null) {
+                                    SurvivalScreen(
+                                        engine = engine,
+                                        onSoundEvent = viewModel::playSurvivalSfx,
+                                        onFinished = viewModel::finishSurvival,
+                                        onPlayAgain = { viewModel.startSurvival() },
+                                        onExit = {
+                                            if (isTacticalRoundActive(
+                                                    AppScreen.Survival,
+                                                    rpsResult,
+                                                    miniGame,
+                                                    tacticalBattle,
+                                                    survivalActive,
+                                                )
+                                            ) {
+                                                confirmingExit = true
+                                            } else {
+                                                viewModel.openSurvivalMenu()
+                                            }
+                                        },
+                                    )
+                                } else {
+                                    SurvivalLobbyScreen(
+                                        selectedMode = selectedSurvivalMode,
+                                        selectedMap = selectedSurvivalMap,
+                                        canStart = canPlayGames(pet),
+                                        onSelectMode = viewModel::selectSurvivalMode,
+                                        onSelectMap = viewModel::selectSurvivalMap,
+                                        onStart = { viewModel.startSurvival() },
+                                    )
+                                }
                             }
                             AppScreen.Settings -> SettingsScreen(
                                 settings = assistantSettings,

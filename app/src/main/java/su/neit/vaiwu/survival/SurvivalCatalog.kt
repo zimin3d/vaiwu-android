@@ -359,35 +359,83 @@ object SurvivalCatalog {
         }
     }
 
-    /** Deterministic obstacle list for infinite chunk `(chunkX, chunkY)`. */
-    fun obstaclesInChunk(chunkX: Int, chunkY: Int, worldSeed: Long): List<SurvivalObstacle> {
-        // Keep the initial spawn chunk clear so the player never starts inside a rock.
+    /**
+     * Deterministic obstacle list for infinite chunk `(chunkX, chunkY)` on [mapKind].
+     * Uses biome-specific obstacle pools (trees, arches, braziers, bushes, boulders, etc.)
+     * while keeping the initial spawn chunk `(0, 0)` clear so the player starts safely.
+     */
+    fun obstaclesInChunk(
+        chunkX: Int,
+        chunkY: Int,
+        worldSeed: Long,
+        mapKind: SurvivalMapKind = SurvivalMapKind.StoneRuins,
+    ): List<SurvivalObstacle> {
+        // Keep the initial spawn chunk clear so the player never starts inside a tree or rock.
         if (chunkX == 0 && chunkY == 0) return emptyList()
-        var h = (chunkX.toLong() * 73856093L) xor (chunkY.toLong() * 19349663L) xor (worldSeed * 83492791L)
+        var h = (chunkX.toLong() * 73856093L) xor
+            (chunkY.toLong() * 19349663L) xor
+            (worldSeed * 83492791L) xor
+            (mapKind.ordinal.toLong() * 0x517CC1B727220A95L)
         h = mix64(h)
-        val count = ((h and 3L).toInt()).coerceAtMost(2)
+        val minCount = mapKind.minObstaclesPerChunk.coerceAtLeast(0)
+        val maxCount = mapKind.maxObstaclesPerChunk.coerceAtLeast(minCount)
+        val span = (maxCount - minCount) + 1
+        val count = minCount + ((h ushr 4) and 0x7FFFFFFFL).toInt() % span
         if (count == 0) return emptyList()
+
+        val pool = mapKind.obstaclePool
         val result = ArrayList<SurvivalObstacle>(count)
-        val margin = 96f
+        val margin = 80f
         val usable = CHUNK_SIZE - margin * 2f
-        for (i in 0 until count) {
+        val attempts = count + 2
+        for (i in 0 until attempts) {
+            if (result.size >= count) break
             h = mix64(h + i * 0x9E3779B97F4A7C15UL.toLong())
             val u = ((h ushr 8) and 0xFFFFL).toFloat() / 65536f
             val v = ((h ushr 24) and 0xFFFFL).toFloat() / 65536f
-            val assetIndex = ((h ushr 40) and 0x3L).toInt() % COVER_ASSET_COUNT
+            val kind = pool[((h ushr 40) and 0x7FFFL).toInt() % pool.size]
             val x = chunkX * CHUNK_SIZE + margin + u * usable
             val y = chunkY * CHUNK_SIZE + margin + v * usable
-            // Avoid overlapping obstacles in the same chunk.
+            // Avoid overlapping obstacles in the same chunk (keep comfortable kiting lanes).
+            val minGap = 112f
             val tooClose = result.any { existing ->
                 val dx = existing.x - x
                 val dy = existing.y - y
-                dx * dx + dy * dy < 140f * 140f
+                dx * dx + dy * dy < minGap * minGap
             }
             if (!tooClose) {
-                result.add(SurvivalObstacle(x = x, y = y, radius = 26f, assetIndex = assetIndex))
+                result.add(
+                    SurvivalObstacle(
+                        x = x,
+                        y = y,
+                        radius = kind.collisionRadius,
+                        kind = kind,
+                    ),
+                )
             }
         }
         return result
+    }
+
+    /**
+     * Picks a deterministic floor tile variant index for tile `(tx, ty)` using
+     * coarse patch clustering + per-tile jitter so ground textures form natural
+     * mossy/path/meadow patches rather than uniform repetition.
+     */
+    fun floorTileVariant(tx: Int, ty: Int, worldSeed: Long, variantCount: Int): Int {
+        if (variantCount <= 1) return 0
+        // Coarse 3x3 macro-patch creates organic clusters of secondary floor textures.
+        val px = Math.floorDiv(tx, 3)
+        val py = Math.floorDiv(ty, 3)
+        val patchHash = mix64((px.toLong() * 341873128712L) xor (py.toLong() * 132897987541L) xor worldSeed)
+        val tileHash = mix64((tx.toLong() * 73856093L) xor (ty.toLong() * 19349663L) xor (worldSeed * 19L))
+        val roll = ((tileHash ushr 12) and 0xFFL).toInt()
+        val patchVariant = ((patchHash ushr 16) and 0x7FFFL).toInt() % variantCount
+        return when {
+            roll < 155 -> patchVariant // ~60% follow local biome patch
+            roll < 220 -> 0 // ~25% base tile for smooth transitions
+            else -> ((tileHash ushr 28) and 0x7FFFL).toInt() % variantCount // ~15% accent variety
+        }
     }
 
     private fun mix64(value: Long): Long {

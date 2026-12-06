@@ -708,6 +708,25 @@
     <string name="survival_active_kolobok">Землетрясение</string>
     <string name="survival_active_vesper">Шаг тени</string>
 
+    <string name="survival_lobby_subtitle">Выбери режим и карту перед началом забега.</string>
+    <string name="survival_lobby_mode_section">Режим игры</string>
+    <string name="survival_lobby_mode_more_hint">Новые режимы выживания будут добавляться сюда.</string>
+    <string name="survival_lobby_map_section">Карта арены</string>
+    <string name="survival_lobby_selected">Выбрано</string>
+    <string name="survival_lobby_start">Начать забег</string>
+
+    <string name="survival_mode_classic_title">Классическое выживание</string>
+    <string name="survival_mode_classic_desc">3:30 мин · нарастающие волны монстров, 2 элиты и финальный босс.</string>
+    <string name="survival_mode_classic_badge">3:30 · Босс</string>
+
+    <string name="survival_map_ruins_title">Каменные руины</string>
+    <string name="survival_map_ruins_desc">Тёмная брусчатка, мох, рунные плиты, факельные чаши, арки и колонны.</string>
+    <string name="survival_map_ruins_badge">Руины · Колонны · Арки</string>
+
+    <string name="survival_map_forest_title">Сумеречный лес</string>
+    <string name="survival_map_forest_desc">Лесной мох, тропы и цветущие поляны, сосны, дубы, сакура, пни и кусты.</string>
+    <string name="survival_map_forest_badge">Лес · Деревья · Кусты</string>
+
     <!-- Progress: Statistics & Achievements -->
     <string name="progress_title">Прогресс</string>
     <string name="progress_tab_stats">Статистика</string>

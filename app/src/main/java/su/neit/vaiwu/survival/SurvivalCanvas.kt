@@ -55,15 +55,6 @@ private const val WORLD_TILE_SIZE = 128f
 private const val JOYSTICK_MAX_RADIUS_PX = 132f
 private const val JOYSTICK_DEADZONE_PX = 14f
 
-private const val FLOOR_TILE_ASSET = "survival_floor_tile.png"
-
-private val COVER_ASSETS = listOf(
-    "cover_boulder.png",
-    "cover_crystal.png",
-    "cover_pillar.png",
-    "cover_stump.png",
-)
-
 internal fun pickupAssetName(kind: SurvivalPickupKind): String = when (kind) {
     SurvivalPickupKind.XpGem -> "survival_pickup_xp.png"
     SurvivalPickupKind.LargeXpGem -> "survival_pickup_xp_large.png"
@@ -97,7 +88,7 @@ fun SurvivalCanvas(
             resolveSpriteFrames(base, available).ifEmpty { listOf(kind.assetFile) }
         }
     }
-    val assetNames = remember(characterSlug) {
+    val assetNames = remember(characterSlug, snapshot.mapKind) {
         val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
         buildList {
             for (emo in listOf(Emotion.Idle, Emotion.Sad, Emotion.Happy, Emotion.Dead)) {
@@ -106,8 +97,8 @@ fun SurvivalCanvas(
                 if (frames.isNotEmpty()) addAll(frames) else add("$base.png")
             }
             enemyFramesByKind.values.forEach { addAll(it) }
-            addAll(COVER_ASSETS)
-            add(FLOOR_TILE_ASSET)
+            snapshot.mapKind.obstaclePool.forEach { add(it.assetFile) }
+            addAll(snapshot.mapKind.floorTiles)
             SurvivalPickupKind.entries.forEach { add(pickupAssetName(it)) }
         }.distinct()
     }
@@ -214,8 +205,19 @@ fun SurvivalCanvas(
             centerY + (wy - camY) * worldScale,
         )
 
-        // 1. Infinite tiled arena ground
-        drawInfiniteFloor(camX, camY, centerX, centerY, worldScale, bitmaps[FLOOR_TILE_ASSET])
+        // 1. Infinite multi-texture tiled arena ground
+        val floorBitmaps = snapshot.mapKind.floorTiles.map { bitmaps[it] }
+        drawInfiniteFloor(
+            camX = camX,
+            camY = camY,
+            centerX = centerX,
+            centerY = centerY,
+            worldScale = worldScale,
+            floorTiles = floorBitmaps,
+            fallbackTileA = Color(snapshot.mapKind.fallbackTileA),
+            fallbackTileB = Color(snapshot.mapKind.fallbackTileB),
+            worldSeed = snapshot.worldSeed,
+        )
 
         // 2. Boss telegraphs & fire aura underneath actors
         if (snapshot.fireAuraRadius > 0f) {
@@ -264,19 +266,26 @@ fun SurvivalCanvas(
             drawPickup(p, pickup.id, pickup.kind, worldScale, snapshot.elapsedSec, bitmaps[pickupAssetName(pickup.kind)])
         }
 
-        // 4. Obstacles
-        for (obs in snapshot.obstacles) {
+        // 4. Obstacles (sorted by Y for natural canopy & pillar depth)
+        val sortedObstacles = snapshot.obstacles.sortedBy { it.y }
+        for (obs in sortedObstacles) {
             val p = toScreen(obs.x, obs.y)
             val rPx = obs.radius * worldScale
             drawOval(
-                color = Color.Black.copy(alpha = 0.30f),
-                topLeft = Offset(p.x - rPx * 0.9f, p.y + rPx * 0.45f),
-                size = Size(rPx * 1.8f, rPx * 0.65f),
+                color = Color.Black.copy(alpha = 0.32f),
+                topLeft = Offset(p.x - rPx * 1.0f, p.y + rPx * 0.35f),
+                size = Size(rPx * 2.0f, rPx * 0.70f),
             )
-            val asset = COVER_ASSETS.getOrElse(obs.assetIndex) { COVER_ASSETS.first() }
-            val bmp = bitmaps[asset]
+            val bmp = bitmaps[obs.kind.assetFile]
             if (bmp != null) {
-                drawBitmapCentered(bmp, p, rPx * 2.2f, flipX = false, alpha = 0.95f)
+                val drawCenter = Offset(p.x, p.y + rPx * obs.kind.anchorYOffsetFactor)
+                drawBitmapCentered(
+                    bitmap = bmp,
+                    center = drawCenter,
+                    targetHeightPx = rPx * obs.kind.visualHeightFactor,
+                    flipX = false,
+                    alpha = 0.98f,
+                )
             } else {
                 drawCircle(Color(Palette.SurfaceVariant), radius = rPx, center = p)
                 drawCircle(Color(Palette.Outline), radius = rPx, center = p, style = Stroke(2f))
@@ -578,7 +587,10 @@ private fun DrawScope.drawInfiniteFloor(
     centerX: Float,
     centerY: Float,
     worldScale: Float,
-    floorTile: Bitmap?,
+    floorTiles: List<Bitmap?>,
+    fallbackTileA: Color,
+    fallbackTileB: Color,
+    worldSeed: Long,
 ) {
     val tilePx = WORLD_TILE_SIZE * worldScale
     val minTx = floor((camX - centerX / worldScale) / WORLD_TILE_SIZE).toInt() - 1
@@ -586,16 +598,17 @@ private fun DrawScope.drawInfiniteFloor(
     val minTy = floor((camY - centerY / worldScale) / WORLD_TILE_SIZE).toInt() - 1
     val maxTy = floor((camY + (size.height - centerY) / worldScale) / WORLD_TILE_SIZE).toInt() + 1
 
-    val tileImg = floorTile?.asImageBitmap()
+    val tileImages = floorTiles.map { it?.asImageBitmap() }
+    val primaryImg = tileImages.firstOrNull { it != null }
     val tileDrawSize = IntSize(tilePx.roundToInt() + 2, tilePx.roundToInt() + 2)
-    val tileA = Color(Palette.Background)
-    val tileB = Color(Palette.Surface)
     val gridLine = Color(Palette.OutlineMuted).copy(alpha = 0.14f)
 
     for (ty in minTy..maxTy) {
         val screenY = centerY + (ty * WORLD_TILE_SIZE - camY) * worldScale
         for (tx in minTx..maxTx) {
             val screenX = centerX + (tx * WORLD_TILE_SIZE - camX) * worldScale
+            val variantIdx = SurvivalCatalog.floorTileVariant(tx, ty, worldSeed, tileImages.size)
+            val tileImg = tileImages.getOrNull(variantIdx) ?: primaryImg
             if (tileImg != null) {
                 drawImage(
                     image = tileImg,
@@ -605,7 +618,7 @@ private fun DrawScope.drawInfiniteFloor(
             } else {
                 val isEven = ((tx + ty) and 1) == 0
                 drawRect(
-                    color = if (isEven) tileA else tileB,
+                    color = if (isEven) fallbackTileA else fallbackTileB,
                     topLeft = Offset(screenX, screenY),
                     size = Size(tilePx + 1f, tilePx + 1f),
                 )

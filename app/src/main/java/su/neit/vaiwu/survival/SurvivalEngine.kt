@@ -23,7 +23,9 @@ import kotlin.math.sin
 class SurvivalEngine(
     val hero: HeroBuild,
     seed: Long = 1L,
-    val targetDurationSec: Float = SurvivalCatalog.TARGET_DURATION_SEC,
+    val mode: SurvivalMode = SurvivalMode.Classic,
+    val mapKind: SurvivalMapKind = SurvivalMapKind.StoneRuins,
+    val targetDurationSec: Float = mode.targetDurationSec,
 ) {
     private data class EnemyState(
         val id: Int,
@@ -396,6 +398,9 @@ class SurvivalEngine(
         val activeEvolutions = weapons.filter { it.evolved }.map { SurvivalCatalog.evolutionForWeapon(it.kind) }
         return SurvivalSnapshot(
             phase = phase,
+            mode = mode,
+            mapKind = mapKind,
+            worldSeed = worldSeed,
             characterId = hero.characterId,
             petName = hero.customName,
             elapsedSec = elapsedSec,
@@ -594,7 +599,7 @@ class SurvivalEngine(
             for (cx in minCx..maxCx) {
                 val key = (cx.toLong() shl 32) or (cy.toLong() and 0xFFFFFFFFL)
                 val chunkList = chunkObstacleCache.getOrPut(key) {
-                    SurvivalCatalog.obstaclesInChunk(cx, cy, worldSeed)
+                    SurvivalCatalog.obstaclesInChunk(cx, cy, worldSeed, mapKind)
                 }
                 collected.addAll(chunkList)
             }

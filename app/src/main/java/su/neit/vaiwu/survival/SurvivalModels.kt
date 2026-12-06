@@ -2,6 +2,87 @@ package su.neit.vaiwu.survival
 
 import su.neit.vaiwu.combat.Element
 
+/** Playable Survival game modes shown in the pre-run lobby (extensible for future modes). */
+enum class SurvivalMode(
+    val targetDurationSec: Float = SurvivalCatalog.TARGET_DURATION_SEC,
+) {
+    Classic(targetDurationSec = SurvivalCatalog.TARGET_DURATION_SEC),
+}
+
+/** Obstacle archetypes with distinct collision footprints and visual proportions (e.g. tall trees). */
+enum class SurvivalObstacleKind(
+    val assetFile: String,
+    val collisionRadius: Float,
+    val visualHeightFactor: Float,
+    val anchorYOffsetFactor: Float = 0f,
+) {
+    Boulder("cover_boulder.png", collisionRadius = 26f, visualHeightFactor = 2.2f),
+    Crystal("cover_crystal.png", collisionRadius = 24f, visualHeightFactor = 2.4f),
+    Pillar("cover_pillar.png", collisionRadius = 24f, visualHeightFactor = 2.8f, anchorYOffsetFactor = -0.35f),
+    Stump("cover_stump.png", collisionRadius = 25f, visualHeightFactor = 2.2f),
+    Brazier("survival_obs_brazier.png", collisionRadius = 24f, visualHeightFactor = 2.7f, anchorYOffsetFactor = -0.30f),
+    RuinArch("survival_obs_ruin_arch.png", collisionRadius = 30f, visualHeightFactor = 3.0f, anchorYOffsetFactor = -0.35f),
+    BerryBush("survival_obs_bush.png", collisionRadius = 24f, visualHeightFactor = 2.3f),
+    PineTree("survival_obs_tree_pine.png", collisionRadius = 25f, visualHeightFactor = 3.9f, anchorYOffsetFactor = -0.95f),
+    OakTree("survival_obs_tree_oak.png", collisionRadius = 27f, visualHeightFactor = 3.8f, anchorYOffsetFactor = -0.90f),
+    SakuraTree("survival_obs_tree_sakura.png", collisionRadius = 26f, visualHeightFactor = 3.8f, anchorYOffsetFactor = -0.90f),
+}
+
+/** Selectable Survival arena biomes, each with multiple floor textures and its own obstacle pool. */
+enum class SurvivalMapKind(
+    val floorTiles: List<String>,
+    val previewTile: String,
+    val fallbackTileA: Long,
+    val fallbackTileB: Long,
+    val obstaclePool: List<SurvivalObstacleKind>,
+    val minObstaclesPerChunk: Int,
+    val maxObstaclesPerChunk: Int,
+) {
+    StoneRuins(
+        floorTiles = listOf(
+            "survival_floor_tile.png",
+            "survival_floor_ruins_moss.png",
+            "survival_floor_ruins_rune.png",
+        ),
+        previewTile = "survival_floor_ruins_rune.png",
+        fallbackTileA = 0xFF1A1430L,
+        fallbackTileB = 0xFF231B3DL,
+        obstaclePool = listOf(
+            SurvivalObstacleKind.Pillar,
+            SurvivalObstacleKind.Boulder,
+            SurvivalObstacleKind.Crystal,
+            SurvivalObstacleKind.Brazier,
+            SurvivalObstacleKind.RuinArch,
+            SurvivalObstacleKind.PineTree,
+            SurvivalObstacleKind.Brazier,
+        ),
+        minObstaclesPerChunk = 1,
+        maxObstaclesPerChunk = 3,
+    ),
+    TwilightForest(
+        floorTiles = listOf(
+            "survival_floor_forest_grass.png",
+            "survival_floor_forest_path.png",
+            "survival_floor_forest_clover.png",
+        ),
+        previewTile = "survival_floor_forest_clover.png",
+        fallbackTileA = 0xFF152424L,
+        fallbackTileB = 0xFF1D302BL,
+        obstaclePool = listOf(
+            SurvivalObstacleKind.PineTree,
+            SurvivalObstacleKind.OakTree,
+            SurvivalObstacleKind.SakuraTree,
+            SurvivalObstacleKind.PineTree,
+            SurvivalObstacleKind.OakTree,
+            SurvivalObstacleKind.Stump,
+            SurvivalObstacleKind.Boulder,
+            SurvivalObstacleKind.BerryBush,
+        ),
+        minObstaclesPerChunk = 2,
+        maxObstaclesPerChunk = 4,
+    ),
+}
+
 /** All enemy archetypes in Survival: the 10 shared RPG monsters plus 6 Survival-exclusive enemies. */
 enum class SurvivalEnemyKind(val assetFile: String) {
     Slime("monster_slime.png"),
@@ -191,7 +272,7 @@ data class SurvivalObstacle(
     val x: Float,
     val y: Float,
     val radius: Float,
-    val assetIndex: Int,
+    val kind: SurvivalObstacleKind = SurvivalObstacleKind.Boulder,
 )
 
 data class SurvivalEffectView(
@@ -225,6 +306,9 @@ data class SurvivalResult(
 /** Immutable frame snapshot rendered by [SurvivalCanvas] and HUD composables. */
 data class SurvivalSnapshot(
     val phase: SurvivalPhase,
+    val mode: SurvivalMode = SurvivalMode.Classic,
+    val mapKind: SurvivalMapKind = SurvivalMapKind.StoneRuins,
+    val worldSeed: Long = 1L,
     val characterId: Int,
     val petName: String,
     val elapsedSec: Float,

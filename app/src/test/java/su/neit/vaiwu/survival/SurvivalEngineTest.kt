@@ -339,4 +339,59 @@ class SurvivalEngineTest {
         }
         assertTrue("Expected at least one weapon evolution to unlock during high-kill run", evolutionSeen)
     }
+
+    @Test
+    fun mapsProvideDiverseFloorTilesAndBiomeSpecificObstaclesIncludingTrees() {
+        assertTrue(SurvivalMapKind.entries.size >= 2)
+        assertTrue(SurvivalMode.entries.isNotEmpty())
+
+        for (map in SurvivalMapKind.entries) {
+            assertTrue("${map.name} needs >= 3 floor variants", map.floorTiles.distinct().size >= 3)
+            assertTrue("${map.name} spawn chunk must stay clear", SurvivalCatalog.obstaclesInChunk(0, 0, 77L, map).isEmpty())
+
+            val collectedKinds = mutableSetOf<SurvivalObstacleKind>()
+            for (cx in -3..3) {
+                for (cy in -3..3) {
+                    if (cx == 0 && cy == 0) continue
+                    val list = SurvivalCatalog.obstaclesInChunk(cx, cy, 77L, map)
+                    assertEquals(list, SurvivalCatalog.obstaclesInChunk(cx, cy, 77L, map))
+                    list.forEach { obs ->
+                        assertTrue("${obs.kind} must belong to ${map.name}", obs.kind in map.obstaclePool)
+                        collectedKinds.add(obs.kind)
+                    }
+                }
+            }
+            assertTrue("${map.name} should spawn diverse obstacles", collectedKinds.size >= 4)
+        }
+
+        // TwilightForest must include trees in its obstacle pool
+        val forestPool = SurvivalMapKind.TwilightForest.obstaclePool
+        assertTrue(SurvivalObstacleKind.PineTree in forestPool)
+        assertTrue(SurvivalObstacleKind.OakTree in forestPool)
+        assertTrue(SurvivalObstacleKind.SakuraTree in forestPool)
+
+        // Floor tile variation must deterministically use all available variants
+        val variantsSeen = mutableSetOf<Int>()
+        for (tx in -8..8) {
+            for (ty in -8..8) {
+                val v = SurvivalCatalog.floorTileVariant(tx, ty, 99L, 3)
+                assertTrue(v in 0..2)
+                assertEquals(v, SurvivalCatalog.floorTileVariant(tx, ty, 99L, 3))
+                variantsSeen.add(v)
+            }
+        }
+        assertEquals(setOf(0, 1, 2), variantsSeen)
+
+        // Engine propagates selected mode and map into snapshot
+        val forestEngine = SurvivalEngine(
+            hero = testHero(),
+            seed = 55L,
+            mode = SurvivalMode.Classic,
+            mapKind = SurvivalMapKind.TwilightForest,
+        )
+        val snap = forestEngine.snapshot()
+        assertEquals(SurvivalMode.Classic, snap.mode)
+        assertEquals(SurvivalMapKind.TwilightForest, snap.mapKind)
+        assertEquals(55L, snap.worldSeed)
+    }
 }

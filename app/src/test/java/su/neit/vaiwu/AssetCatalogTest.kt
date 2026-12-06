@@ -64,7 +64,9 @@ class AssetCatalogTest {
             su.neit.vaiwu.survival.pickupAssetName(it)
         }
         val enemyNames = su.neit.vaiwu.survival.SurvivalEnemyKind.entries.map { it.assetFile }
-        assertEquals(emptyList<String>(), missing(pickupNames + enemyNames + "survival_floor_tile.png"))
+        val floorNames = su.neit.vaiwu.survival.SurvivalMapKind.entries.flatMap { it.floorTiles + it.previewTile }
+        val obstacleNames = su.neit.vaiwu.survival.SurvivalObstacleKind.entries.map { it.assetFile }
+        assertEquals(emptyList<String>(), missing(pickupNames + enemyNames + floorNames + obstacleNames))
 
         val drawables = File("src/main/res/drawable")
         val requiredDrawables = listOf(
