@@ -136,6 +136,7 @@ data class SurvivalEnemyView(
     val hitFlash: Boolean,
     val slowed: Boolean,
     val stunned: Boolean,
+    val telegraphArmed: Boolean = false,
 )
 
 data class SurvivalProjectileView(

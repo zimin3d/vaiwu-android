@@ -420,6 +420,7 @@ class SurvivalEngine(
                     hitFlash = it.hitFlashTimer > 0f,
                     slowed = it.slowTimer > 0f,
                     stunned = it.stunTimer > 0f,
+                    telegraphArmed = it.telegraphActive,
                 )
             },
             projectiles = projectiles.map {

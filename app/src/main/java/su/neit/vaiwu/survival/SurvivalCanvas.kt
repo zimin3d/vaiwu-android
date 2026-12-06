@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,7 +41,9 @@ import su.neit.vaiwu.characterIds
 import su.neit.vaiwu.combat.elementColorArgb
 import su.neit.vaiwu.emotionIds
 import su.neit.vaiwu.loadAssetBitmap
+import su.neit.vaiwu.resolveSpriteFrames
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -88,16 +91,25 @@ fun SurvivalCanvas(
     val characterSlug = characterIds.getOrElse(snapshot.characterId) { characterIds.first() }
 
     val assetNames = remember(characterSlug) {
+        val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
         buildList {
-            add("sprite_${characterSlug}_${emotionIds[Emotion.Idle]}.png")
-            add("sprite_${characterSlug}_${emotionIds[Emotion.Sad]}.png")
-            add("sprite_${characterSlug}_${emotionIds[Emotion.Happy]}.png")
-            add("sprite_${characterSlug}_${emotionIds[Emotion.Dead]}.png")
+            for (emo in listOf(Emotion.Idle, Emotion.Sad, Emotion.Happy, Emotion.Dead)) {
+                val base = "sprite_${characterSlug}_${emotionIds[emo]}"
+                val frames = resolveSpriteFrames(base, available)
+                if (frames.isNotEmpty()) addAll(frames) else add("$base.png")
+            }
             SurvivalEnemyKind.entries.forEach { add(it.assetFile) }
             addAll(COVER_ASSETS)
             add(FLOOR_TILE_ASSET)
             SurvivalPickupKind.entries.forEach { add(pickupAssetName(it)) }
         }.distinct()
+    }
+    val heroFramesByEmotion = remember(characterSlug) {
+        val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
+        listOf(Emotion.Idle, Emotion.Sad, Emotion.Happy, Emotion.Dead).associateWith { emo ->
+            val base = "sprite_${characterSlug}_${emotionIds[emo]}"
+            resolveSpriteFrames(base, available).ifEmpty { listOf("$base.png") }
+        }
     }
 
     LaunchedEffect(assetNames) {
@@ -242,7 +254,7 @@ fun SurvivalCanvas(
         // 3. Pickups
         for (pickup in snapshot.pickups) {
             val p = toScreen(pickup.x, pickup.y)
-            drawPickup(p, pickup.kind, worldScale, snapshot.elapsedSec, bitmaps[pickupAssetName(pickup.kind)])
+            drawPickup(p, pickup.id, pickup.kind, worldScale, snapshot.elapsedSec, bitmaps[pickupAssetName(pickup.kind)])
         }
 
         // 4. Obstacles
@@ -269,14 +281,23 @@ fun SurvivalCanvas(
         for (enemy in sortedEnemies) {
             val p = toScreen(enemy.x, enemy.y)
             val rPx = enemy.radius * worldScale
-            // Shadow
+            val anim = enemyAnimationPose(enemy, snapshot.elapsedSec, worldScale)
+            val shadowScale = anim.shadowScale
+            // Shadow (reacts to hop / hover altitude)
             drawOval(
                 color = Color.Black.copy(alpha = 0.34f),
-                topLeft = Offset(p.x - rPx * 0.85f, p.y + rPx * 0.55f),
-                size = Size(rPx * 1.7f, rPx * 0.55f),
+                topLeft = Offset(p.x - rPx * 0.85f * shadowScale, p.y + rPx * 0.55f),
+                size = Size(rPx * 1.7f * shadowScale, rPx * 0.55f * shadowScale),
             )
             // Status halo
-            if (enemy.isBoss || enemy.isElite) {
+            if (enemy.telegraphArmed && !enemy.isBoss) {
+                drawCircle(
+                    color = Color(Palette.Danger).copy(alpha = 0.55f + 0.35f * sin(snapshot.elapsedSec * 28f)),
+                    radius = rPx * 1.25f,
+                    center = p,
+                    style = Stroke(width = 3.5f),
+                )
+            } else if (enemy.isBoss || enemy.isElite) {
                 drawCircle(
                     color = Color(if (enemy.isBoss) Palette.Danger else Palette.Accent).copy(alpha = 0.35f),
                     radius = rPx * 1.18f,
@@ -301,12 +322,15 @@ fun SurvivalCanvas(
 
             val bmp = bitmaps[enemy.kind.assetFile]
             if (bmp != null) {
-                drawBitmapCentered(
+                drawBitmapAnimated(
                     bitmap = bmp,
-                    center = p,
+                    center = Offset(p.x + anim.offsetXPx, p.y + anim.offsetYPx),
                     targetHeightPx = rPx * 2.35f,
                     flipX = enemy.facingLeft,
-                    alpha = if (enemy.hitFlash) 0.55f else 1f,
+                    scaleX = anim.scaleX,
+                    scaleY = anim.scaleY,
+                    rotationDeg = anim.rotationDeg,
+                    alpha = if (enemy.hitFlash) 0.60f else 1f,
                 )
             } else {
                 drawCircle(
@@ -337,14 +361,19 @@ fun SurvivalCanvas(
             }
         }
 
-        // 6. Player heroine
+        // 6. Player heroine (multi-frame sprite + walk squash/stretch & tilt)
         val playerScreen = toScreen(snapshot.playerX, snapshot.playerY)
         val playerRadiusPx = SurvivalCatalog.PLAYER_RADIUS * worldScale
-        val bobPx = if (snapshot.isMoving) sin(snapshot.walkCycleSec * 14f) * 3.5f * worldScale else 0f
+        val stepSin = sin(snapshot.walkCycleSec * 14f)
+        val bobPx = if (snapshot.isMoving) abs(stepSin) * 5.0f * worldScale else sin(snapshot.elapsedSec * 2.6f) * 1.4f * worldScale
+        val heroScaleX = if (snapshot.isMoving) 1f + stepSin * 0.045f else 1f + sin(snapshot.elapsedSec * 2.6f) * 0.015f
+        val heroScaleY = if (snapshot.isMoving) 1f - stepSin * 0.045f else 1f - sin(snapshot.elapsedSec * 2.6f) * 0.015f
+        val heroTiltDeg = if (snapshot.isMoving) stepSin * 4.2f else 0f
+        val heroShadowScale = (1f - (bobPx / (playerRadiusPx * 1.8f)).coerceIn(0f, 0.22f))
         drawOval(
             color = Color.Black.copy(alpha = 0.38f),
-            topLeft = Offset(playerScreen.x - playerRadiusPx * 0.9f, playerScreen.y + playerRadiusPx * 0.65f),
-            size = Size(playerRadiusPx * 1.8f, playerRadiusPx * 0.55f),
+            topLeft = Offset(playerScreen.x - playerRadiusPx * 0.9f * heroShadowScale, playerScreen.y + playerRadiusPx * 0.65f),
+            size = Size(playerRadiusPx * 1.8f * heroShadowScale, playerRadiusPx * 0.55f * heroShadowScale),
         )
         if (snapshot.speedBoostActive) {
             drawCircle(
@@ -359,7 +388,14 @@ fun SurvivalCanvas(
             snapshot.hurtFlash || snapshot.hp.toFloat() / max(1, snapshot.maxHp) < 0.30f -> Emotion.Sad
             else -> Emotion.Idle
         }
-        val heroAsset = "sprite_${characterSlug}_${emotionIds[emotion]}.png"
+        val emoFrames = heroFramesByEmotion[emotion].orEmpty()
+        val frameIndex = if (emoFrames.size > 1) {
+            val frameRate = if (snapshot.isMoving) 5.5f else 2.4f
+            ((snapshot.elapsedSec * frameRate).toInt()) % emoFrames.size
+        } else {
+            0
+        }
+        val heroAsset = emoFrames.getOrElse(frameIndex) { "sprite_${characterSlug}_${emotionIds[emotion]}.png" }
         val heroBmp = bitmaps[heroAsset] ?: bitmaps["sprite_${characterSlug}_${emotionIds[Emotion.Idle]}.png"]
         val heroAlpha = when {
             snapshot.hurtFlash -> 0.55f
@@ -367,11 +403,14 @@ fun SurvivalCanvas(
             else -> 1f
         }
         if (heroBmp != null) {
-            drawBitmapCentered(
+            drawBitmapAnimated(
                 bitmap = heroBmp,
                 center = Offset(playerScreen.x, playerScreen.y - bobPx),
                 targetHeightPx = playerRadiusPx * 2.9f,
                 flipX = snapshot.facingLeft,
+                scaleX = heroScaleX,
+                scaleY = heroScaleY,
+                rotationDeg = heroTiltDeg,
                 alpha = heroAlpha,
             )
         } else {
@@ -567,12 +606,16 @@ private fun DrawScope.drawInfiniteFloor(
 
 private fun DrawScope.drawPickup(
     center: Offset,
+    pickupId: Int,
     kind: SurvivalPickupKind,
     worldScale: Float,
     elapsedSec: Float,
     sprite: Bitmap?,
 ) {
-    val pulse = 1f + 0.10f * sin(elapsedSec * 7f)
+    val phase = elapsedSec * 5.2f + (pickupId % 17) * 0.55f
+    val pulse = 1f + 0.09f * sin(phase)
+    val bobY = -abs(sin(phase * 0.7f)) * 4.5f * worldScale
+    val drawCenter = Offset(center.x, center.y + bobY)
     if (sprite != null) {
         val (sizeWorld, glowColor) = when (kind) {
             SurvivalPickupKind.XpGem -> 20f to Color(Palette.Info)
@@ -586,11 +629,11 @@ private fun DrawScope.drawPickup(
         drawCircle(
             color = glowColor.copy(alpha = 0.24f),
             radius = targetH * 0.56f,
-            center = center,
+            center = drawCenter,
         )
         drawBitmapCentered(
             bitmap = sprite,
-            center = center,
+            center = drawCenter,
             targetHeightPx = targetH,
             flipX = false,
             alpha = 1f,
@@ -653,11 +696,124 @@ private fun DrawScope.drawDiamond(center: Offset, radius: Float, color: Color) {
     drawPath(path, color = Color.White.copy(alpha = 0.55f), style = Stroke(width = 1.5f))
 }
 
+private data class EnemyAnimPose(
+    val offsetXPx: Float,
+    val offsetYPx: Float,
+    val scaleX: Float,
+    val scaleY: Float,
+    val rotationDeg: Float,
+    val shadowScale: Float,
+)
+
+private fun enemyAnimationPose(
+    enemy: SurvivalEnemyView,
+    elapsedSec: Float,
+    worldScale: Float,
+): EnemyAnimPose {
+    val phase = elapsedSec * (if (enemy.slowed) 4.2f else 8.5f) + (enemy.id % 19) * 0.63f
+    var offsetX = 0f
+    var offsetY = 0f
+    var sx = 1f
+    var sy = 1f
+    var rot = 0f
+    var shadow = 1f
+
+    when (enemy.kind) {
+        // Floating / flying spirits & winged creatures: smooth levitation + gentle sway
+        SurvivalEnemyKind.Bat,
+        SurvivalEnemyKind.Moth,
+        SurvivalEnemyKind.Ghost,
+        SurvivalEnemyKind.Wisp,
+        SurvivalEnemyKind.Grimoire,
+        SurvivalEnemyKind.Frostling,
+        -> {
+            val hover = sin(phase * 0.72f)
+            offsetY = (-5.5f + hover * 4.5f) * worldScale
+            rot = cos(phase * 0.72f) * 5.5f
+            sx = 1f + hover * 0.04f
+            sy = 1f - hover * 0.04f
+            shadow = 0.85f + hover * 0.12f
+        }
+        // Bouncy / scurrying creatures: energetic squash-and-stretch hop
+        SurvivalEnemyKind.Slime,
+        SurvivalEnemyKind.Shroom,
+        SurvivalEnemyKind.Fox,
+        SurvivalEnemyKind.SilkSpider,
+        SurvivalEnemyKind.PuffBomb,
+        -> {
+            val s = sin(phase)
+            val hop = abs(s)
+            offsetY = -hop * 5.2f * worldScale
+            sx = 1f + (1f - hop) * 0.10f - hop * 0.06f
+            sy = 1f - (1f - hop) * 0.10f + hop * 0.08f
+            rot = s * 4.5f
+            shadow = 1f - hop * 0.20f
+        }
+        // Heavy / armored / boss walkers: weighty side-to-side stomp
+        SurvivalEnemyKind.CrystalBeetle,
+        SurvivalEnemyKind.Salamander,
+        SurvivalEnemyKind.Mimic,
+        SurvivalEnemyKind.Automaton,
+        SurvivalEnemyKind.Golem,
+        -> {
+            val stomp = sin(phase * 0.62f)
+            offsetY = -abs(stomp) * 2.6f * worldScale
+            rot = stomp * 4.2f
+            sx = 1f + abs(stomp) * 0.03f
+            sy = 1f - abs(stomp) * 0.03f
+            shadow = 1f - abs(stomp) * 0.08f
+        }
+    }
+
+    // Armed PuffBomb swells and shakes right before exploding
+    if (enemy.telegraphArmed && !enemy.isBoss) {
+        val pulse = 1f + 0.22f * abs(sin(elapsedSec * 24f))
+        sx *= pulse
+        sy *= pulse
+        offsetX += sin(elapsedSec * 60f) * 3.5f * worldScale
+    }
+
+    // Stunned wobble
+    if (enemy.stunned) {
+        offsetX += sin(elapsedSec * 42f + enemy.id) * 2.2f * worldScale
+    }
+
+    // Crisp hit-squash feedback when taking damage
+    if (enemy.hitFlash) {
+        sx *= 1.15f
+        sy *= 0.85f
+    }
+
+    return EnemyAnimPose(offsetX, offsetY, sx, sy, rot, shadow.coerceIn(0.65f, 1.15f))
+}
+
 private fun DrawScope.drawBitmapCentered(
     bitmap: Bitmap,
     center: Offset,
     targetHeightPx: Float,
     flipX: Boolean,
+    alpha: Float,
+) {
+    drawBitmapAnimated(
+        bitmap = bitmap,
+        center = center,
+        targetHeightPx = targetHeightPx,
+        flipX = flipX,
+        scaleX = 1f,
+        scaleY = 1f,
+        rotationDeg = 0f,
+        alpha = alpha,
+    )
+}
+
+private fun DrawScope.drawBitmapAnimated(
+    bitmap: Bitmap,
+    center: Offset,
+    targetHeightPx: Float,
+    flipX: Boolean,
+    scaleX: Float,
+    scaleY: Float,
+    rotationDeg: Float,
     alpha: Float,
 ) {
     if (bitmap.height <= 0 || bitmap.width <= 0) return
@@ -669,8 +825,9 @@ private fun DrawScope.drawBitmapCentered(
         (center.y - drawH * 0.5f).roundToInt(),
     )
     val dstSize = IntSize(drawW, drawH)
-    if (flipX) {
-        scale(scaleX = -1f, scaleY = 1f, pivot = center) {
+    val finalScaleX = if (flipX) -scaleX else scaleX
+    rotate(degrees = rotationDeg, pivot = center) {
+        scale(scaleX = finalScaleX, scaleY = scaleY, pivot = center) {
             drawImage(
                 image = bitmap.asImageBitmap(),
                 dstOffset = dstOffset,
@@ -678,12 +835,5 @@ private fun DrawScope.drawBitmapCentered(
                 alpha = alpha,
             )
         }
-    } else {
-        drawImage(
-            image = bitmap.asImageBitmap(),
-            dstOffset = dstOffset,
-            dstSize = dstSize,
-            alpha = alpha,
-        )
     }
 }
