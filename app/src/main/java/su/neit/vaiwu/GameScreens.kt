@@ -1,12 +1,14 @@
 package su.neit.vaiwu
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,11 +34,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -127,29 +133,92 @@ fun GamesScreen(
             )
             Spacer(Modifier.height(VaiwuSpacing.large))
         }
-        val cards = listOf(
-            GameCardModel(R.string.mini_guess_title, R.string.mini_guess_reward) {
-                onMiniGame(MiniGameKind.Guess, MELODY_DEFAULT_LENGTH)
-            },
-            GameCardModel(R.string.mini_hearts_title, R.string.mini_hearts_reward) {
-                onMiniGame(MiniGameKind.Hearts, MELODY_DEFAULT_LENGTH)
-            },
-            GameCardModel(R.string.mini_math_title, R.string.mini_math_reward) {
-                onMiniGame(MiniGameKind.Math, MELODY_DEFAULT_LENGTH)
-            },
-            GameCardModel(R.string.mini_melody_title, R.string.mini_melody_reward) {
-                onMiniGame(MiniGameKind.Melody, MELODY_MAX_LENGTH)
-            },
-            GameCardModel(R.string.rps_title, R.string.rps_win_hint) { onRps() },
-            GameCardModel(R.string.battle_adventure, R.string.battle_adventure_reward) { onBattle(false) },
-            GameCardModel(R.string.battle_dungeon, R.string.battle_dungeon_reward) { onBattle(true) },
-            GameCardModel(R.string.survival_title, R.string.survival_card_reward) { onSurvival() },
+        val enabled = canPlayGames(pet)
+
+        // Featured full-width Survival banner
+        FeaturedGameBanner(
+            title = stringResource(R.string.survival_title),
+            reward = stringResource(R.string.survival_card_reward),
+            iconRes = R.drawable.survival_icon_w_blade,
+            accentColor = Color(Palette.Secondary),
+            onClick = onSurvival,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(Modifier.height(VaiwuSpacing.medium))
+
+        // RPG Battles row (Adventure + Dungeon)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.itemGap),
+        ) {
+            GameCard(
+                title = stringResource(R.string.battle_adventure),
+                reward = stringResource(R.string.battle_adventure_reward),
+                iconRes = R.drawable.shop_steel_sword,
+                accentColor = Color(Palette.Accent),
+                onClick = { onBattle(false) },
+                enabled = enabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+            GameCard(
+                title = stringResource(R.string.battle_dungeon),
+                reward = stringResource(R.string.battle_dungeon_reward),
+                iconRes = R.drawable.shop_moon_blade,
+                accentColor = Color(Palette.Danger),
+                onClick = { onBattle(true) },
+                enabled = enabled,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+        }
+
+        Spacer(Modifier.height(VaiwuSpacing.medium))
+
+        // Quick mini-games grid
+        val miniGames = listOf(
+            GameCardModel(
+                R.string.mini_guess_title,
+                R.string.mini_guess_reward,
+                R.drawable.shop_lucky_charm,
+                Color(Palette.Primary),
+            ) { onMiniGame(MiniGameKind.Guess, MELODY_DEFAULT_LENGTH) },
+            GameCardModel(
+                R.string.mini_hearts_title,
+                R.string.mini_hearts_reward,
+                R.drawable.icon_hug,
+                Color(Palette.HeartTint),
+            ) { onMiniGame(MiniGameKind.Hearts, MELODY_DEFAULT_LENGTH) },
+            GameCardModel(
+                R.string.mini_math_title,
+                R.string.mini_math_reward,
+                R.drawable.shop_star_amulet,
+                Color(Palette.Info),
+            ) { onMiniGame(MiniGameKind.Math, MELODY_DEFAULT_LENGTH) },
+            GameCardModel(
+                R.string.mini_melody_title,
+                R.string.mini_melody_reward,
+                R.drawable.icon_talk,
+                Color(Palette.MelodyViolet),
+            ) { onMiniGame(MiniGameKind.Melody, MELODY_MAX_LENGTH) },
+            GameCardModel(
+                R.string.rps_title,
+                R.string.rps_win_hint,
+                R.drawable.icon_games,
+                Color(Palette.Warning),
+            ) { onRps() },
         )
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.itemGap),
         ) {
-            cards.chunked(GAMES_GRID_COLUMNS).forEach { row ->
+            miniGames.chunked(GAMES_GRID_COLUMNS).forEach { row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -160,8 +229,10 @@ fun GamesScreen(
                         GameCard(
                             title = stringResource(card.titleRes),
                             reward = stringResource(card.rewardRes),
+                            iconRes = card.iconRes,
+                            accentColor = card.accentColor,
                             onClick = card.onClick,
-                            enabled = canPlayGames(pet),
+                            enabled = enabled,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -202,51 +273,128 @@ internal fun heartOffsetPx(
 private data class GameCardModel(
     val titleRes: Int,
     val rewardRes: Int,
+    val iconRes: Int,
+    val accentColor: Color,
     val onClick: () -> Unit,
 )
 
-/** Single selectable game entry card in the [GamesScreen] grid. */
+/** Full-width highlighted JRPG banner for the flagship Survival mode. */
 @Composable
-private fun GameCard(
+private fun FeaturedGameBanner(
     title: String,
     reward: String,
+    iconRes: Int,
+    accentColor: Color,
     onClick: () -> Unit,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Card(
+    TactileButtonSurface(
         onClick = onClick,
-        modifier = modifier
-            .heightIn(min = VaiwuSizes.careActionHeight)
-            .pressScale(interactionSource, enabled),
+        topColor = Color(Palette.PrimaryContainer),
+        bottomColor = Color(Palette.Surface),
+        lipColor = Color(Palette.SurfaceShadow),
+        borderTopColor = accentColor.copy(alpha = 0.85f),
+        borderBottomColor = accentColor.copy(alpha = 0.35f),
+        modifier = modifier.heightIn(min = 76.dp),
         enabled = enabled,
+        lipDepth = 3.5.dp,
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        interactionSource = interactionSource,
+        contentPadding = PaddingValues(horizontal = VaiwuSpacing.large, vertical = VaiwuSpacing.medium),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.medium),
+        ) {
+            IconMedallion(
+                iconRes = iconRes,
+                containerSize = 52.dp,
+                iconSize = 40.dp,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(Palette.TextPrimary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = reward,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Single selectable tactile JRPG game card in the [GamesScreen] grid. */
+@Composable
+private fun GameCard(
+    title: String,
+    reward: String,
+    iconRes: Int,
+    accentColor: Color,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    TactileButtonSurface(
+        onClick = onClick,
+        topColor = Color(Palette.SurfaceElevated),
+        bottomColor = Color(Palette.Surface),
+        lipColor = Color(Palette.SurfaceShadow),
+        borderTopColor = accentColor.copy(alpha = 0.65f),
+        borderBottomColor = Color(Palette.OutlineMuted),
+        modifier = modifier.heightIn(min = 84.dp),
+        enabled = enabled,
+        lipDepth = 3.dp,
+        shape = MaterialTheme.shapes.medium,
+        contentPadding = PaddingValues(horizontal = VaiwuSpacing.medium, vertical = VaiwuSpacing.medium),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(VaiwuSpacing.medium),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
+            ) {
+                IconMedallion(
+                    iconRes = iconRes,
+                    containerSize = 36.dp,
+                    iconSize = 26.dp,
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(Palette.TextPrimary),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                reward,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                text = reward,
+                style = MaterialTheme.typography.labelSmall,
+                color = accentColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(VaiwuRadius.chip))
+                    .background(accentColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
     }

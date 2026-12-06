@@ -561,30 +561,31 @@ fun CareActionButton(
         lipColor = Color(Palette.SurfaceShadow),
         borderTopColor = Color(Palette.Primary).copy(alpha = 0.50f),
         borderBottomColor = Color(Palette.OutlineMuted),
-        modifier = modifier.heightIn(min = VaiwuSizes.careActionHeight),
+        modifier = modifier.heightIn(min = VaiwuSizes.minTouchTarget),
         enabled = enabled,
         lipDepth = 3.dp,
         shape = MaterialTheme.shapes.medium,
-        contentPadding = PaddingValues(horizontal = VaiwuSpacing.small, vertical = VaiwuSpacing.small),
+        contentPadding = PaddingValues(horizontal = VaiwuSpacing.medium, vertical = VaiwuSpacing.small),
     ) {
-        Column(
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
         ) {
             IconMedallion(
                 iconRes = iconRes,
-                containerSize = 44.dp,
-                iconSize = 34.dp,
+                containerSize = 38.dp,
+                iconSize = 28.dp,
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(Palette.TextPrimary),
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
         }
     }
