@@ -1,10 +1,9 @@
 # Handoff: редизайн интерфейса Vaiwu
 
 > Для продолжения работы в новой сессии. Состояние на 6 декабря 2026.
-> `main` — см. `git log -1` (последний подтверждённый CI: `70024a9`).
-> Последний релиз: **`v0.4.3` = `70024a9`** (подписанный APK 62.37 МБ, опубликован
-> 6 декабря 2026). Предыдущие: `v0.4.2` = `02811f7`, `v0.4.1` = `1d53a4e`, `v0.4.0` = `ac90e7a`.
-> Рабочее дерево чистое. Актуальная сводка — раздел 16.
+> `main` — см. `git log -1` (код сессии: `49d1102`, фикс verification-metadata: `212be6f`).
+> Последний релиз: **`v0.4.3` = `70024a9`** (релиз `v0.4.4` намеренно **не** собирался по запросу пользователя).
+> Рабочее дерево чистое. Актуальная сводка — раздел 17.
 
 ## 1. Где остановились
 
@@ -665,3 +664,52 @@ CI-прогон → исправление CI-ошибок → зелёный CI
 ### 16.4 Возможные следующие шаги
 - Проверить `v0.4.3` на телефоне (поворот экрана в «Выживании», новые кнопки главного меню, экран выбора игр, 6 новых монстров и 60 FPS анимации).
 - При желании: сгенерировать недостающие кадры анимаций для остальных 7 героинь (сейчас у `akane` больше кадров `idle/happy/sleepy`, чем у остальных), либо добавить локальную таблицу рекордов «Выживания» (этап 4 из `docs/survival-mode-design.md`).
+
+---
+
+## 17. Сессия 2026-12-06 (вечер): UI/UX фиксы, комбо-эволюции Выживания, достижения/статистика, 4-кадровые анимации монстров, мягкий звук
+
+### 17.1 Что сделано в коде и ассетах (`49d1102`, `212be6f`)
+
+1. **Магазин — количество зелий HP и MP (`AndroidGame.hpp`, `native-lib.cpp`, `EconomyScreens.kt`):**
+   - Добавлен хелпер `vaiwu::android::shopItemCarriedCount()` в `AndroidGame.hpp`: для `ShopItem::HpPotion` возвращает `pet.rpg().potions`, для `ShopItem::MpPotion` — `pet.rpg().mpPotions`, для расходуемых — `pet.consumableCount(id)`, для экипировки — `0`.
+   - В `ShopItemCard` счётчик «В сумке: N» отображается для всех не-экипировочных товаров (расходуемые + боевые зелья HP/MP); у боевых зелий убрана неактивная кнопка «Использовать». В `PetScreen` фильтр сумки оставляет только `ShopItemKind.Consumable`, чтобы зелья не дублировались со строкой `bag_potions`.
+   - Регрессионный тест: `testShopItemCarriedCountIncludesPotions` в `app/src/test/cpp/test_android_native.cpp`.
+
+2. **Нижние системные инсеты на focus-экранах (`VaiwuApp.kt`, `TacticalBattleScreen.kt`, `GameScreens.kt`, `EconomyScreens.kt`):**
+   - Исправлена корневая причина перекрытия нижних кнопок системной панелью Android: `VaiwuApp` передавал не-null лямбду `bottomBar = { currentTab?.let { ... } }`, из-за чего `VaiwuScaffold` никогда не добавлял `WindowInsetsSides.Bottom`. Теперь передаётся `bottomBar = currentTab?.let { tab -> { ... } }`.
+   - Увеличены нижние отступы в `TacticalBattleScreen` и `SurvivalScreen`, поправлена высота кнопок в `WardrobeOutfitCard` (≥48 dp) и `Modifier.weight(1f)` в `MiniGameHearts`.
+   - Регрессионный тест: `vaiwuAppPassesNullableBottomBarToScaffold` в `SourceGuardTest.kt`.
+
+3. **HUD «Выживания» + система комбо-эволюций и «Арсенал и Комбо» (`SurvivalModels.kt`, `SurvivalCatalog.kt`, `SurvivalEngine.kt`, `SurvivalScreen.kt`):**
+   - Полоска HP поднята наверх в `SurvivalTopHud` прямо под полоску XP; нижний блок (слоты оружия/пассивок слева + кнопки зелья и активного скилла справа) приподнят над системной панелью навигации.
+   - Добавлены 7 комбо-эволюций (`SurvivalEvolutionKind`): Оружие Lv.5 + парная пассивка Lv.1+ → усиленная форма `★` с уникальной механикой (`AstralResonance`, `CrimsonVortex`, `StarBarrage`, `EclipseRing`, `TempestBlades`, `StormChain`, `InfernoShield`).
+   - В `LevelUpOverlay` добавлены подсказки парных комбо и карточки эволюций; добавлен экран **«Арсенал и Комбо» (`SkillsCodexOverlay`)** с вкладками «Мой билд» и «Все навыки» (открывается из Top HUD, паузы и тапом по панели билда).
+   - Регрессионный тест: `evolutionCatalogCoversEveryWeaponAndEngineUnlocksEvolution` в `SurvivalEngineTest.kt`.
+
+4. **Достижения для всех режимов + страница «Прогресс» (`ProgressModels.kt`, `ProgressStore.kt`, `ProgressScreen.kt`, `PetViewModel.kt`, `NativePet.kt`, `native-lib.cpp`, `VaiwuApp.kt`, `EconomyScreens.kt`):**
+   - 24 достижения в 5 категориях (Уход, Экономика, Бой, Выживание, Мини-игры и чат) с прогресс-барами и забираемой наградой в монетах (`nativeGrantBonusCoins`, лимит 500 за награду).
+   - Персистентная статистика использования (`ProfileStats` в JSON через `ProgressStore`) и экран `AppScreen.Progress` (вкладки «Достижения» и «Статистика»).
+   - Точки входа: кнопка ★ в верхней панели Главной + карточка «Прогресс» на экране «Питомец».
+   - Юнит-тесты: `ProgressModelsTest.kt` и `progressScreenIsFocusScreenWithPetParent` в `NavigationTest.kt`.
+
+5. **Покадровая 4-кадровая анимация всех 16 монстров (`app/src/main/assets/*_01..03.png`, `SurvivalCanvas.kt`, `BattlefieldCanvas.kt`):**
+   - Через локальный ComfyUI (`qwen_image_2.1_int8_convrot.safetensors` + `TextEncodeQwenImage21` с референсом базового спрайта) сгенерированы **48 новых прозрачных кадров** (`_01.png`, `_02.png`, `_03.png`, 320×320) для всех 16 монстров (10 общих RPG + 6 Выживания).
+   - `SurvivalCanvas` и `BattlefieldCanvas` переведены на покадровое воспроизведение через `resolveSpriteFrames()`; резиновая деформация `scaleX/scaleY/rotationDeg` удалена для многокадровых монстров.
+   - Тест: `everyMonsterHasFourAnimationFrames` в `AssetCatalogTest.kt`.
+
+6. **Мягкий уютный JRPG-звук вместо резких бипов (`CozySoundSynth.kt`, `SoundSynth.kt`, `SoundPlayer.kt`):**
+   - Написан чистый Kotlin DSP-синтезатор `CozySoundSynth` (22050 Гц PCM16 + WAV-обёртка, мягкие синусы/треугольники, плавные ADSR-огибающие, перкуссионные удары, арпеджио маримбы/колокольчиков, лёгкий отзвук).
+   - `SoundPlayer` переведён на полифонический `SoundPool` (6 голосов, кэш WAV в `cacheDir/cozy_sfx_v1/`, индивидуальные громкости и случайная вариация высоты ±4.5% для `Tap`/`Hit`/`Feed`, fallback на `AudioTrack`).
+   - Тест: `CozySoundSynthTest.kt`.
+
+7. **Хеши Kotlin 2.0.21 в `gradle/verification-metadata.xml` (`212be6f`):**
+   - Gradle Plugin Portal обновил XML-маркеры для `org.jetbrains.kotlin.android` и `org.jetbrains.kotlin.plugin.compose` `2.0.21`; проверенные SHA-256 добавлены в `gradle/verification-metadata.xml`.
+
+### 17.2 Состояние CI и что проверить в следующей сессии
+- **Релиз (`v0.4.4`) намеренно НЕ создавался** (по запросу пользователя).
+- На момент хендоффа прогон GitHub Actions `Android APK` (`#47673457071` на коммите `212be6f`) в процессе (`Run native host unit tests` ✓, `Run art tooling tests` ✓, `Build APK` выполняется).
+- **Первым шагом в следующей сессии:**
+  1. Проверить статус `gh run list --workflow "Android APK" --limit 3` (убедиться, что `lintDebug`, `testDebugUnitTest` и `assembleRelease` прошли на 100%, при ошибках — поправить и перепрогнать).
+  2. Протестировать собранный артефакт `vaiwu-android-apk` на телефоне: нижние инсеты в бою и Выживании, счётчик зелий в магазине, 4-кадровую анимацию монстров, комбо-эволюции + «Арсенал», страницу «Прогресс» и новый мягкий звук.
+  3. Когда всё устроит на устройстве — обновить release notes в `.github/workflows/android.yml` и выпустить тег `v0.4.4`.
