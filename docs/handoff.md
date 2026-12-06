@@ -1,10 +1,10 @@
 # Handoff: редизайн интерфейса Vaiwu
 
-> Для продолжения работы в новой сессии. Состояние на 16 ноября 2026.
-> `main` — см. `git log -1` (последний подтверждённый CI: `a5d6331`).
-> Последний релиз: **`v0.1.6` = `57d88ac`** (APK 9 665 420 байт, опубликован
-> 17 ноября 2026). Предыдущие: `v0.1.5` = `57ccd06`, `v0.1.4` = `11c5494`.
-> Рабочее дерево чистое. Полная история — раздел 13.
+> Для продолжения работы в новой сессии. Состояние на 6 декабря 2026.
+> `main` — см. `git log -1` (последний подтверждённый CI: `70024a9`).
+> Последний релиз: **`v0.4.3` = `70024a9`** (подписанный APK 62.37 МБ, опубликован
+> 6 декабря 2026). Предыдущие: `v0.4.2` = `02811f7`, `v0.4.1` = `1d53a4e`, `v0.4.0` = `ac90e7a`.
+> Рабочее дерево чистое. Актуальная сводка — раздел 16.
 
 ## 1. Где остановились
 
@@ -626,3 +626,42 @@ CI-прогон → исправление CI-ошибок → зелёный CI
   GitHub Actions `Android APK` (run на `99c88e0` упал на checkout подмодуля, запушенным
   ранее в той же сессии; новый прогон запущен после `git submodule update --remote`).
 - Следующий шаг: дождаться зелёного CI, затем релиз и деплой артов Vesper.
+
+---
+
+## 16. Сессия 2026-12-06: ComfyUI, ассеты и монстры «Выживания», тактильные кнопки, фикс поворота (`v0.4.2`–`v0.4.3`)
+
+### 16.1 Локальный ComfyUI (`http://192.168.0.176:8188/`)
+- **Железо и версия:** ComfyUI `0.43.0`, RTX 3060 (12 ГБ VRAM).
+- **Подключённые модели (перенесены из `\\Nit-i7_w8\sd\stable-diffusion-webui-directml`):**
+  - `checkpoints` (9 шт.): `dynavisionXLAllInOneStylized_releaseV0610Bakedvae`, `animergePonyXL_v60`, `pony_anime_monkeys`, `pornmasterAnime_noobxlV4VAE`, `pony-v6`, `RealVisXL_V4.0`, `sdxlTripleHeadedMonkeys_v10`, `animayhemPaleRider_v2TrueGrit`, `sd_xl_turbo_1.0`.
+  - `diffusion_models` (4 шт.): Qwen Image 2.1 (3 варианта) + Minimax H3.
+  - `upscale_models`: `RealESRGAN_x4plus_anime_6B.pth`.
+  - `loras`: 19 шт.
+- **Пресеты (Workflows) в UI ComfyUI** (загружены через `/api/userdata/workflows/`):
+  - `SDXL - Stylized Game Art (DynaVisionXL).json`
+  - `PonyXL - Anime + 4x Upscale (AnimergePonyXL).json` (с `CLIPSetLastLayer -2` и веткой 4× апскейла)
+  - `SDXL - Photorealism (RealVisXL v4).json`
+  - `SDXL Turbo - Fast Draft 4-step.json`
+- Для генерации и чистой вырезки прозрачных спрайтов использовался `dynavisionXLAllInOneStylized` (~20 с на картинку 1024×1024).
+
+### 16.2 Что сделано в коде и ассетах (коммиты в `main`)
+
+| Коммит | Описание |
+|---|---|
+| `c4af5a4` | **28 новых ассетов для «Выживания»:** 6 прозрачных спрайтов лута (`survival_pickup_*.png`), бесшовный тёмный каменный пол (`survival_floor_tile.png`), 13 иконок оружия/пассивок (`survival_icon_*.png`), 8 иконок сигнатурных навыков героинь (`survival_skill_*.png`) + интеграция в `SurvivalCanvas.kt` / `SurvivalScreen.kt` и тест в `AssetCatalogTest.kt`. |
+| `3f1998c` | **Тактильные JRPG-кнопки + 11 прозрачных иконок действий:** `TactileButtonSurface` (градиент, верхний блик, 3D-грань с физическим нажатием, reduced-motion), `IconMedallion`, токены `PrimaryLight`/`PrimaryShadow`/`SurfaceShadow` в `Palette.kt` + WCAG-тесты в `DesignTokensTest.kt`; перегенерированы `icon_feed..icon_settings.png` (256×256, прозрачный фон). |
+| `5c2b298` | **6 новых эксклюзивных монстров «Выживания»:** введён `SurvivalEnemyKind` (10 базовых + 6 новых, без влияния на C++ `NativePet`): `CrystalBeetle` (всегда роняет `LargeXpGem`), `Wisp` (сквозь стены + стрелок), `SilkSpider` (рывки), `Grimoire` (сквозь стены + веер из 3 снарядов), `PuffBomb` (телеграф 0.75 с + взрыв по области), `Frostling` (повышенный дроп сердца/магнита) + спрайты `survival_monster_*.png` и тесты. |
+| `fd3d04b` | **60 FPS анимации в «Выживании»:** индивидуальные фазы по `enemy.id`, левитация летающих, squash-and-stretch прыгучих, переваливающаяся походка тяжёлых, раздувание/дрожание `PuffBomb` перед взрывом (`telegraphArmed`), hit-squash при ударе, покадровая анимация героини (`resolveSpriteFrames`) + парение лута. |
+| `02811f7` | Релиз **`v0.4.2`** (подписанный APK опубликован в GitHub Releases). |
+| `6dd89e2` | **Фикс сброса игры при повороте экрана:** в `MainActivity.onStop()` добавлена проверка `!isChangingConfigurations` перед `viewModel.onBackground()`, в `AndroidManifest.xml` добавлен `android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"`, добавлен регрессионный тест `orientationChangesPreserveActiveGameSession` в `SourceGuardTest.kt`. |
+| `aaf7ac4` | **Полировка главного меню и экрана выбора игр:** `CareActionButton` переведена в горизонтальную строку (иконка и текст в одну линию); `GamesScreen` переработан в тактильном JRPG-стиле (полноширинный баннер «Выживания», ряд RPG-боёв «Приключение»/«Подземелье», карточки мини-игр с иконками и бейджами наград). |
+| `70024a9` | Релиз **`v0.4.3`** (подписанный APK 62.37 МБ опубликован: `https://github.com/zimin3d/vaiwu-android/releases/tag/v0.4.3`). |
+
+### 16.3 Верификация и текущее состояние
+- `Android APK` (`v0.4.3` #47663509239, `main` #47663505407) и `CodeQL` (#47663505434) — **100% зелёные**.
+- `main` синхронизирован с `origin/main`, рабочее дерево чистое.
+
+### 16.4 Возможные следующие шаги
+- Проверить `v0.4.3` на телефоне (поворот экрана в «Выживании», новые кнопки главного меню, экран выбора игр, 6 новых монстров и 60 FPS анимации).
+- При желании: сгенерировать недостающие кадры анимаций для остальных 7 героинь (сейчас у `akane` больше кадров `idle/happy/sleepy`, чем у остальных), либо добавить локальную таблицу рекордов «Выживания» (этап 4 из `docs/survival-mode-design.md`).
