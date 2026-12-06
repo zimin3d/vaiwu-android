@@ -426,13 +426,37 @@ class HomesteadEngine(
     }
 
     private fun findClosestWalkableAdjacent(tx: Int, ty: Int, fromX: Int, fromY: Int): Pair<Int, Int>? {
-        val candidates = listOf(
-            tx to (ty + 1),
-            tx to (ty - 1),
-            (tx - 1) to ty,
-            (tx + 1) to ty,
-        ).filter { (cx, cy) -> isTileWalkable(cx, cy) }
-        return candidates.minByOrNull { (cx, cy) -> abs(cx - fromX) + abs(cy - fromY) }
+        val rect = objectRectAtTile(tx, ty)
+        val candidates = LinkedHashSet<Pair<Int, Int>>()
+        for (x in rect.x until (rect.x + rect.w)) {
+            candidates.add(x to (rect.y - 1))
+            candidates.add(x to (rect.y + rect.h))
+        }
+        for (y in rect.y until (rect.y + rect.h)) {
+            candidates.add((rect.x - 1) to y)
+            candidates.add((rect.x + rect.w) to y)
+        }
+        return candidates
+            .filter { (cx, cy) -> isTileWalkable(cx, cy) }
+            .minByOrNull { (cx, cy) -> abs(cx - fromX) + abs(cy - fromY) }
+    }
+
+    private data class TileRect(val x: Int, val y: Int, val w: Int, val h: Int)
+
+    private fun objectRectAtTile(tx: Int, ty: Int): TileRect {
+        if (zone == HomesteadZone.HouseInterior) {
+            furnitureAtTile(tx, ty)?.let {
+                return TileRect(it.tileX, it.tileY, it.kind.widthTiles, it.kind.heightTiles)
+            }
+        } else {
+            HomesteadCatalog.yardProps.firstOrNull {
+                tx in it.tileX until (it.tileX + it.widthTiles) &&
+                    ty in it.tileY until (it.tileY + it.heightTiles)
+            }?.let {
+                return TileRect(it.tileX, it.tileY, it.widthTiles, it.heightTiles)
+            }
+        }
+        return TileRect(tx, ty, 1, 1)
     }
 
     /** Shortest-path BFS on the 4-connected tile grid. */
