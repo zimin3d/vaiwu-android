@@ -12,8 +12,11 @@ internal object Palette {
     const val Surface = 0xFF1E1833
     const val SurfaceElevated = 0xFF2A2245
     const val SurfaceVariant = 0xFF332A52
+    const val SurfaceShadow = 0xFF0D091A
 
     const val Primary = 0xFFD5B8FF
+    const val PrimaryLight = 0xFFE9D8FF
+    const val PrimaryShadow = 0xFF8B68C9
     const val OnPrimary = 0xFF2A1845
     const val PrimaryContainer = 0xFF3D2F63
     const val OnPrimaryContainer = 0xFFF5EEFF

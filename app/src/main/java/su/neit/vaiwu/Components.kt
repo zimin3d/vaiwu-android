@@ -1,35 +1,39 @@
 package su.neit.vaiwu
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,17 +42,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Default percentage scale and RPG bar ceiling for stat meters. */
@@ -93,7 +105,128 @@ internal fun Modifier.pressScale(
  * these instead of re-styling Material widgets by hand.
  */
 
-/** High-emphasis filled action button meeting the minimum primary touch height. */
+/**
+ * Tactile JRPG / tamagotchi 3D button surface: soft vertical gradient cap,
+ * subtle top sheen highlight, gradient rim border, and a bottom 3D lip that
+ * physically compresses when pressed (respecting [LocalReducedMotion]).
+ */
+@Composable
+internal fun TactileButtonSurface(
+    onClick: () -> Unit,
+    topColor: Color,
+    bottomColor: Color,
+    lipColor: Color,
+    borderTopColor: Color,
+    borderBottomColor: Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    lipDepth: Dp = 3.dp,
+    shape: Shape = RoundedCornerShape(VaiwuRadius.field),
+    contentPadding: PaddingValues = PaddingValues(horizontal = VaiwuSpacing.large, vertical = VaiwuSpacing.small),
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val reducedMotion = LocalReducedMotion.current
+    val effectiveDepth = if (enabled) lipDepth else 1.dp
+    val pressOffset by animateDpAsState(
+        targetValue = if (pressed && enabled) effectiveDepth else 0.dp,
+        animationSpec = if (reducedMotion) snap() else tween(durationMillis = 80, easing = VaiwuMotion.EaseOut),
+        label = "tactile-press",
+    )
+
+    Box(
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.48f)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+    ) {
+        // 3D bottom lip base
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = effectiveDepth)
+                .clip(shape)
+                .background(lipColor),
+        )
+        // Raised glossy cap that slides down into the lip when pressed
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = effectiveDepth)
+                .offset(y = pressOffset)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
+                .border(
+                    width = 1.25.dp,
+                    brush = Brush.verticalGradient(listOf(borderTopColor, borderBottomColor)),
+                    shape = shape,
+                )
+                .drawWithContent {
+                    drawContent()
+                    // Soft top specular highlight line
+                    drawLine(
+                        color = Color.White.copy(alpha = if (enabled) 0.24f else 0.08f),
+                        start = Offset(size.width * 0.08f, 2f),
+                        end = Offset(size.width * 0.92f, 2f),
+                        strokeWidth = 2f,
+                    )
+                }
+                .padding(contentPadding),
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
+    }
+}
+
+/** Recessed dark-violet icon medallion used inside JRPG care & navigation buttons. */
+@Composable
+internal fun IconMedallion(
+    iconRes: Int,
+    modifier: Modifier = Modifier,
+    containerSize: Dp = 44.dp,
+    iconSize: Dp = 34.dp,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier
+            .size(containerSize)
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(Palette.Background).copy(alpha = 0.72f),
+                        Color(Palette.PrimaryContainer).copy(alpha = 0.45f),
+                    ),
+                ),
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color(Palette.Primary).copy(alpha = 0.42f),
+                        Color(Palette.OutlineMuted).copy(alpha = 0.30f),
+                    ),
+                ),
+                shape = shape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/** High-emphasis tactile JRPG action button meeting the minimum primary touch height. */
 @Composable
 fun VaiwuPrimaryButton(
     text: String,
@@ -101,19 +234,24 @@ fun VaiwuPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Button(
+    TactileButtonSurface(
         onClick = onClick,
-        modifier = modifier
-            .heightIn(min = VaiwuSizes.primaryButtonHeight)
-            .pressScale(interactionSource, enabled),
+        topColor = Color(Palette.PrimaryLight),
+        bottomColor = Color(Palette.Primary),
+        lipColor = Color(Palette.PrimaryShadow),
+        borderTopColor = Color.White.copy(alpha = 0.65f),
+        borderBottomColor = Color(Palette.PrimaryShadow),
+        modifier = modifier.heightIn(min = VaiwuSizes.primaryButtonHeight),
         enabled = enabled,
-        shape = MaterialTheme.shapes.small,
-        interactionSource = interactionSource,
+        lipDepth = 3.5.dp,
+        shape = RoundedCornerShape(VaiwuRadius.field),
+        contentPadding = PaddingValues(horizontal = VaiwuSpacing.large, vertical = VaiwuSpacing.medium),
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = Color(Palette.OnPrimary),
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -121,7 +259,7 @@ fun VaiwuPrimaryButton(
     }
 }
 
-/** Medium-emphasis outlined action button for secondary actions. */
+/** Medium-emphasis tactile velvet-indigo action button for secondary actions. */
 @Composable
 fun VaiwuSecondaryButton(
     text: String,
@@ -129,19 +267,24 @@ fun VaiwuSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    OutlinedButton(
+    TactileButtonSurface(
         onClick = onClick,
-        modifier = modifier
-            .heightIn(min = VaiwuSizes.secondaryButtonHeight)
-            .pressScale(interactionSource, enabled),
+        topColor = Color(Palette.SurfaceVariant),
+        bottomColor = Color(Palette.Surface),
+        lipColor = Color(Palette.SurfaceShadow),
+        borderTopColor = Color(Palette.Primary).copy(alpha = 0.55f),
+        borderBottomColor = Color(Palette.OutlineMuted),
+        modifier = modifier.heightIn(min = VaiwuSizes.secondaryButtonHeight),
         enabled = enabled,
-        shape = MaterialTheme.shapes.small,
-        interactionSource = interactionSource,
+        lipDepth = 3.dp,
+        shape = RoundedCornerShape(VaiwuRadius.field),
+        contentPadding = PaddingValues(horizontal = VaiwuSpacing.large, vertical = VaiwuSpacing.small),
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(Palette.TextPrimary),
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -411,38 +554,37 @@ fun CareActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Card(
+    TactileButtonSurface(
         onClick = onClick,
-        modifier = modifier
-            .heightIn(min = VaiwuSizes.careActionHeight)
-            .pressScale(interactionSource, enabled),
+        topColor = Color(Palette.SurfaceElevated),
+        bottomColor = Color(Palette.Surface),
+        lipColor = Color(Palette.SurfaceShadow),
+        borderTopColor = Color(Palette.Primary).copy(alpha = 0.50f),
+        borderBottomColor = Color(Palette.OutlineMuted),
+        modifier = modifier.heightIn(min = VaiwuSizes.careActionHeight),
         enabled = enabled,
+        lipDepth = 3.dp,
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        interactionSource = interactionSource,
+        contentPadding = PaddingValues(horizontal = VaiwuSpacing.small, vertical = VaiwuSpacing.small),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = VaiwuSpacing.small, vertical = VaiwuSpacing.small),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.xs),
         ) {
-            Image(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                modifier = Modifier.size(VaiwuSizes.icon),
+            IconMedallion(
+                iconRes = iconRes,
+                containerSize = 44.dp,
+                iconSize = 34.dp,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(Palette.TextPrimary),
                 textAlign = TextAlign.Center,
                 maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

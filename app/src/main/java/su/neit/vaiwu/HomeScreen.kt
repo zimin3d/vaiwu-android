@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -99,8 +100,7 @@ private const val CARE_GRID_COLUMNS = 2
 /** Sentinel item id passed to `onFeed` for the free rice bowl (paid dishes use non-negative `ShopItem` ids). */
 private const val FREE_RICE_ITEM_ID = -1
 
-/** Icon dimensions and dialog elevation for Home cards and the feed picker. */
-private val HOME_LINK_ICON_SIZE = 32.dp
+/** Icon dimensions and dialog elevation for the feed picker. */
 private val FEED_OPTION_ICON_SIZE = 28.dp
 private val FEED_OPTION_ICON_BOX_SIZE = 32.dp
 private val FEED_DIALOG_TONAL_ELEVATION = 6.dp
@@ -653,36 +653,36 @@ private fun HomeLinkCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Card(
+    TactileButtonSurface(
         onClick = onClick,
-        modifier = modifier
-            .heightIn(min = VaiwuSizes.careActionHeight)
-            .pressScale(interactionSource),
+        topColor = Color(Palette.PrimaryContainer),
+        bottomColor = Color(Palette.Surface),
+        lipColor = Color(Palette.SurfaceShadow),
+        borderTopColor = Color(Palette.Primary).copy(alpha = 0.55f),
+        borderBottomColor = Color(Palette.OutlineMuted),
+        modifier = modifier.heightIn(min = VaiwuSizes.careActionHeight),
+        lipDepth = 3.dp,
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        interactionSource = interactionSource,
+        contentPadding = PaddingValues(horizontal = VaiwuSpacing.medium, vertical = VaiwuSpacing.small),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = VaiwuSpacing.medium, vertical = VaiwuSpacing.small),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.small, Alignment.CenterHorizontally),
         ) {
-            Image(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                modifier = Modifier.size(HOME_LINK_ICON_SIZE),
+            IconMedallion(
+                iconRes = iconRes,
+                containerSize = 38.dp,
+                iconSize = 28.dp,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(Palette.TextPrimary),
                 textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
