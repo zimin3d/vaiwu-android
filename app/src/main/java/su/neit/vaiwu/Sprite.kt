@@ -160,7 +160,7 @@ internal fun clearSpriteBitmapCache() {
     SpriteBitmapCache.evictAll()
 }
 
-private fun resolveDownloadedHeroineFrames(
+internal fun resolveDownloadedHeroineFrames(
     context: Context,
     heroineId: String,
     emotion: String,
@@ -176,6 +176,19 @@ private fun resolveDownloadedHeroineFrames(
         }
     }
     return null
+}
+
+/** Resolves optional walk-cycle frames (`walk_01`, `walk_02`) inside a downloaded heroine/outfit pack. */
+internal fun resolveDownloadedHeroineWalkFrames(
+    context: Context,
+    heroineId: String,
+): List<String> {
+    val spritesDir = HeroineStore(context).spritesDir(heroineId) ?: return emptyList()
+    val available = spritesDir.list()?.toSet().orEmpty()
+    if (available.isEmpty()) return emptyList()
+    return listOf("sprite_${heroineId}_walk_01.png", "sprite_${heroineId}_walk_02.png")
+        .filter { it in available }
+        .map { name -> "$FILE_FRAME_PREFIX${File(spritesDir, name).absolutePath}" }
 }
 
 /**

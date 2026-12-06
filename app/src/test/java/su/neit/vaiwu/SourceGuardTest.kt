@@ -106,4 +106,15 @@ class SourceGuardTest {
             appSource.contains("bottomBar = currentTab?.let"),
         )
     }
+
+    @Test
+    fun survivalCanvasRespectsActiveHeroineOutfit() {
+        val canvasSource = File("src/main/java/su/neit/vaiwu/survival/SurvivalCanvas.kt").readText()
+        assertEquals(
+            "SurvivalCanvas must read LocalActiveHeroineId so equipped wardrobe outfits render in Survival",
+            true,
+            canvasSource.contains("LocalActiveHeroineId.current") &&
+                canvasSource.contains("resolveDownloadedHeroineFrames"),
+        )
+    }
 }

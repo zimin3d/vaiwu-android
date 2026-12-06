@@ -36,11 +36,14 @@ import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import su.neit.vaiwu.Emotion
+import su.neit.vaiwu.LocalActiveHeroineId
 import su.neit.vaiwu.Palette
 import su.neit.vaiwu.characterIds
 import su.neit.vaiwu.combat.elementColorArgb
 import su.neit.vaiwu.emotionIds
 import su.neit.vaiwu.loadAssetBitmap
+import su.neit.vaiwu.resolveDownloadedHeroineFrames
+import su.neit.vaiwu.resolveDownloadedHeroineWalkFrames
 import su.neit.vaiwu.resolveSpriteFrames
 import kotlin.math.PI
 import kotlin.math.abs
@@ -78,6 +81,7 @@ fun SurvivalCanvas(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val activeHeroineId = LocalActiveHeroineId.current
     val bitmaps = remember { mutableStateMapOf<String, Bitmap>() }
     val characterSlug = characterIds.getOrElse(snapshot.characterId) { characterIds.first() }
 
@@ -88,34 +92,39 @@ fun SurvivalCanvas(
             resolveSpriteFrames(base, available).ifEmpty { listOf(kind.assetFile) }
         }
     }
-    val heroWalkFrames = remember(characterSlug) {
+    val heroFramesByEmotion = remember(characterSlug, activeHeroineId) {
         val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
-        listOf(
-            "sprite_${characterSlug}_walk_01.png",
-            "sprite_${characterSlug}_walk_02.png",
-        ).filter { it in available }
-    }
-    val assetNames = remember(characterSlug, snapshot.mapKind) {
-        val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
-        buildList {
-            for (emo in listOf(Emotion.Idle, Emotion.Sad, Emotion.Happy, Emotion.Dead)) {
-                val base = "sprite_${characterSlug}_${emotionIds[emo]}"
-                val frames = resolveSpriteFrames(base, available)
-                if (frames.isNotEmpty()) addAll(frames) else add("$base.png")
+        listOf(Emotion.Idle, Emotion.Sad, Emotion.Happy, Emotion.Dead).associateWith { emo ->
+            val emoSlug = emotionIds[emo]
+            val customFrames = activeHeroineId?.let { resolveDownloadedHeroineFrames(context, it, emoSlug) }
+            if (!customFrames.isNullOrEmpty()) {
+                customFrames
+            } else {
+                val base = "sprite_${characterSlug}_$emoSlug"
+                resolveSpriteFrames(base, available).ifEmpty { listOf("$base.png") }
             }
+        }
+    }
+    val heroWalkFrames = remember(characterSlug, activeHeroineId) {
+        if (activeHeroineId != null) {
+            resolveDownloadedHeroineWalkFrames(context, activeHeroineId)
+        } else {
+            val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
+            listOf(
+                "sprite_${characterSlug}_walk_01.png",
+                "sprite_${characterSlug}_walk_02.png",
+            ).filter { it in available }
+        }
+    }
+    val assetNames = remember(characterSlug, snapshot.mapKind, activeHeroineId) {
+        buildList {
+            heroFramesByEmotion.values.forEach { addAll(it) }
             addAll(heroWalkFrames)
             enemyFramesByKind.values.forEach { addAll(it) }
             snapshot.mapKind.obstaclePool.forEach { add(it.assetFile) }
             addAll(snapshot.mapKind.floorTiles)
             SurvivalPickupKind.entries.forEach { add(pickupAssetName(it)) }
         }.distinct()
-    }
-    val heroFramesByEmotion = remember(characterSlug) {
-        val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
-        listOf(Emotion.Idle, Emotion.Sad, Emotion.Happy, Emotion.Dead).associateWith { emo ->
-            val base = "sprite_${characterSlug}_${emotionIds[emo]}"
-            resolveSpriteFrames(base, available).ifEmpty { listOf("$base.png") }
-        }
     }
 
     LaunchedEffect(assetNames) {
@@ -435,7 +444,9 @@ fun SurvivalCanvas(
             }
             emoFrames.getOrElse(frameIndex) { "sprite_${characterSlug}_${emotionIds[emotion]}.png" }
         }
-        val heroBmp = bitmaps[heroAsset] ?: bitmaps["sprite_${characterSlug}_${emotionIds[Emotion.Idle]}.png"]
+        val heroBmp = bitmaps[heroAsset]
+            ?: heroFramesByEmotion[Emotion.Idle]?.firstOrNull()?.let { bitmaps[it] }
+            ?: bitmaps["sprite_${characterSlug}_${emotionIds[Emotion.Idle]}.png"]
         val heroAlpha = when {
             snapshot.hurtFlash -> 0.55f
             snapshot.invulnerable -> if ((snapshot.elapsedSec * 16f).toInt() % 2 == 0) 0.65f else 1f
