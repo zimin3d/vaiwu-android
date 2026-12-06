@@ -54,12 +54,23 @@ private const val WORLD_TILE_SIZE = 128f
 private const val JOYSTICK_MAX_RADIUS_PX = 132f
 private const val JOYSTICK_DEADZONE_PX = 14f
 
+private const val FLOOR_TILE_ASSET = "survival_floor_tile.png"
+
 private val COVER_ASSETS = listOf(
     "cover_boulder.png",
     "cover_crystal.png",
     "cover_pillar.png",
     "cover_stump.png",
 )
+
+internal fun pickupAssetName(kind: SurvivalPickupKind): String = when (kind) {
+    SurvivalPickupKind.XpGem -> "survival_pickup_xp.png"
+    SurvivalPickupKind.LargeXpGem -> "survival_pickup_xp_large.png"
+    SurvivalPickupKind.Coin -> "survival_pickup_coin.png"
+    SurvivalPickupKind.Heart -> "survival_pickup_heart.png"
+    SurvivalPickupKind.Magnet -> "survival_pickup_magnet.png"
+    SurvivalPickupKind.Chest -> "survival_pickup_chest.png"
+}
 
 /**
  * Full-bleed 60 FPS Compose Canvas for Survival mode.
@@ -86,6 +97,8 @@ fun SurvivalCanvas(
             add("sprite_${characterSlug}_${emotionIds[Emotion.Dead]}.png")
             MonsterKind.entries.forEach { add(monsterAsset(it.nativeId)) }
             addAll(COVER_ASSETS)
+            add(FLOOR_TILE_ASSET)
+            SurvivalPickupKind.entries.forEach { add(pickupAssetName(it)) }
         }.distinct()
     }
 
@@ -184,8 +197,8 @@ fun SurvivalCanvas(
             centerY + (wy - camY) * worldScale,
         )
 
-        // 1. Infinite checkered ground
-        drawInfiniteFloor(camX, camY, centerX, centerY, worldScale)
+        // 1. Infinite tiled arena ground
+        drawInfiniteFloor(camX, camY, centerX, centerY, worldScale, bitmaps[FLOOR_TILE_ASSET])
 
         // 2. Boss telegraphs & fire aura underneath actors
         if (snapshot.fireAuraRadius > 0f) {
@@ -231,7 +244,7 @@ fun SurvivalCanvas(
         // 3. Pickups
         for (pickup in snapshot.pickups) {
             val p = toScreen(pickup.x, pickup.y)
-            drawPickup(p, pickup.kind, worldScale, snapshot.elapsedSec)
+            drawPickup(p, pickup.kind, worldScale, snapshot.elapsedSec, bitmaps[pickupAssetName(pickup.kind)])
         }
 
         // 4. Obstacles
@@ -512,6 +525,7 @@ private fun DrawScope.drawInfiniteFloor(
     centerX: Float,
     centerY: Float,
     worldScale: Float,
+    floorTile: Bitmap?,
 ) {
     val tilePx = WORLD_TILE_SIZE * worldScale
     val minTx = floor((camX - centerX / worldScale) / WORLD_TILE_SIZE).toInt() - 1
@@ -519,26 +533,36 @@ private fun DrawScope.drawInfiniteFloor(
     val minTy = floor((camY - centerY / worldScale) / WORLD_TILE_SIZE).toInt() - 1
     val maxTy = floor((camY + (size.height - centerY) / worldScale) / WORLD_TILE_SIZE).toInt() + 1
 
+    val tileImg = floorTile?.asImageBitmap()
+    val tileDrawSize = IntSize(tilePx.roundToInt() + 2, tilePx.roundToInt() + 2)
     val tileA = Color(Palette.Background)
     val tileB = Color(Palette.Surface)
-    val gridLine = Color(Palette.OutlineMuted).copy(alpha = 0.22f)
+    val gridLine = Color(Palette.OutlineMuted).copy(alpha = 0.14f)
 
     for (ty in minTy..maxTy) {
         val screenY = centerY + (ty * WORLD_TILE_SIZE - camY) * worldScale
         for (tx in minTx..maxTx) {
             val screenX = centerX + (tx * WORLD_TILE_SIZE - camX) * worldScale
-            val isEven = ((tx + ty) and 1) == 0
-            drawRect(
-                color = if (isEven) tileA else tileB,
-                topLeft = Offset(screenX, screenY),
-                size = Size(tilePx + 1f, tilePx + 1f),
-            )
-            drawRect(
-                color = gridLine,
-                topLeft = Offset(screenX, screenY),
-                size = Size(tilePx, tilePx),
-                style = Stroke(width = 1f),
-            )
+            if (tileImg != null) {
+                drawImage(
+                    image = tileImg,
+                    dstOffset = IntOffset(screenX.roundToInt(), screenY.roundToInt()),
+                    dstSize = tileDrawSize,
+                )
+            } else {
+                val isEven = ((tx + ty) and 1) == 0
+                drawRect(
+                    color = if (isEven) tileA else tileB,
+                    topLeft = Offset(screenX, screenY),
+                    size = Size(tilePx + 1f, tilePx + 1f),
+                )
+                drawRect(
+                    color = gridLine,
+                    topLeft = Offset(screenX, screenY),
+                    size = Size(tilePx, tilePx),
+                    style = Stroke(width = 1f),
+                )
+            }
         }
     }
 }
@@ -548,8 +572,33 @@ private fun DrawScope.drawPickup(
     kind: SurvivalPickupKind,
     worldScale: Float,
     elapsedSec: Float,
+    sprite: Bitmap?,
 ) {
-    val pulse = 1f + 0.12f * sin(elapsedSec * 7f)
+    val pulse = 1f + 0.10f * sin(elapsedSec * 7f)
+    if (sprite != null) {
+        val (sizeWorld, glowColor) = when (kind) {
+            SurvivalPickupKind.XpGem -> 20f to Color(Palette.Info)
+            SurvivalPickupKind.LargeXpGem -> 30f to Color(Palette.Primary)
+            SurvivalPickupKind.Coin -> 22f to Color(Palette.Accent)
+            SurvivalPickupKind.Heart -> 26f to Color(Palette.HeartTint)
+            SurvivalPickupKind.Magnet -> 28f to Color(Palette.Secondary)
+            SurvivalPickupKind.Chest -> 38f to Color(Palette.Accent)
+        }
+        val targetH = sizeWorld * worldScale * pulse
+        drawCircle(
+            color = glowColor.copy(alpha = 0.24f),
+            radius = targetH * 0.56f,
+            center = center,
+        )
+        drawBitmapCentered(
+            bitmap = sprite,
+            center = center,
+            targetHeightPx = targetH,
+            flipX = false,
+            alpha = 1f,
+        )
+        return
+    }
     when (kind) {
         SurvivalPickupKind.XpGem -> {
             val r = 7f * worldScale * pulse

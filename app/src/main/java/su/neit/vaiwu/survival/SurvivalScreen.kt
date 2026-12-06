@@ -1,6 +1,7 @@
 package su.neit.vaiwu.survival
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,8 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -338,17 +342,26 @@ private fun SurvivalBottomHud(
                     for (slot in snapshot.weapons) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(30.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(Color(elementColorArgb(slot.kind.element)).copy(alpha = 0.25f))
-                                .border(1.dp, Color(elementColorArgb(slot.kind.element)), RoundedCornerShape(6.dp)),
-                            contentAlignment = Alignment.Center,
+                                .border(1.5.dp, Color(elementColorArgb(slot.kind.element)), RoundedCornerShape(6.dp)),
                         ) {
+                            Image(
+                                painter = painterResource(weaponIconRes(slot.kind)),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                             Text(
                                 text = "${slot.level}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(Palette.TextPrimary),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .background(Color(Palette.Background).copy(alpha = 0.78f), RoundedCornerShape(topStart = 4.dp))
+                                    .padding(horizontal = 3.dp),
                             )
                         }
                     }
@@ -364,69 +377,74 @@ private fun SurvivalBottomHud(
             val canPotion = snapshot.hpPotions > 0 && snapshot.hp < snapshot.maxHp
             Box(
                 modifier = Modifier
-                    .size(54.dp)
+                    .size(56.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (canPotion) Color(Palette.Secondary).copy(alpha = 0.88f)
-                        else Color(Palette.Surface).copy(alpha = 0.72f),
-                    )
+                    .background(Color(Palette.Surface))
                     .border(
                         2.dp,
-                        if (canPotion) Color(Palette.TextPrimary) else Color(Palette.OutlineMuted),
+                        if (canPotion) Color(Palette.Secondary) else Color(Palette.OutlineMuted),
                         CircleShape,
                     )
                     .clickable(enabled = canPotion, onClick = onUsePotion),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = stringResource(R.string.survival_potion_short),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (canPotion) Color(Palette.OnSecondary) else Color(Palette.TextSecondary),
-                    )
-                    Text(
-                        text = "${snapshot.hpPotions}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (canPotion) Color(Palette.OnSecondary) else Color(Palette.TextSecondary),
-                    )
-                }
+                Image(
+                    painter = painterResource(R.drawable.shop_hp_potion),
+                    contentDescription = stringResource(R.string.survival_potion_short),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(if (canPotion) 1f else 0.35f),
+                )
+                Text(
+                    text = "${snapshot.hpPotions}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (canPotion) Color(Palette.TextPrimary) else Color(Palette.TextSecondary),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .background(Color(Palette.Background).copy(alpha = 0.78f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
             }
 
             val skillReady = snapshot.skillCooldownRemaining <= 0f
             val skillColor = Color(elementColorArgb(snapshot.activeSkill.element))
             Box(
                 modifier = Modifier
-                    .size(66.dp)
+                    .size(68.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (skillReady) skillColor.copy(alpha = 0.90f)
-                        else Color(Palette.Surface).copy(alpha = 0.82f),
-                    )
+                    .background(Color(Palette.Surface))
                     .border(
-                        2.dp,
-                        if (skillReady) Color(Palette.TextPrimary) else skillColor.copy(alpha = 0.5f),
+                        2.5.dp,
+                        if (skillReady) skillColor else skillColor.copy(alpha = 0.45f),
                         CircleShape,
                     )
                     .clickable(enabled = skillReady, onClick = onTriggerSkill),
                 contentAlignment = Alignment.Center,
             ) {
-                if (skillReady) {
-                    Text(
-                        text = stringResource(R.string.survival_skill_short),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(Palette.Background),
-                        textAlign = TextAlign.Center,
-                    )
-                } else {
-                    Text(
-                        text = "${ceil(snapshot.skillCooldownRemaining).toInt()}s",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(Palette.TextPrimary),
-                    )
+                Image(
+                    painter = painterResource(activeSkillIconRes(snapshot.activeSkill)),
+                    contentDescription = stringResource(R.string.survival_skill_short),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(if (skillReady) 1f else 0.32f),
+                )
+                if (!skillReady) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(Palette.Background).copy(alpha = 0.52f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "${ceil(snapshot.skillCooldownRemaining).toInt()}s",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(Palette.TextPrimary),
+                        )
+                    }
                 }
             }
         }
@@ -489,39 +507,56 @@ private fun LevelUpOverlay(
                     colors = CardDefaults.cardColors(containerColor = Color(Palette.SurfaceElevated)),
                     border = BorderStroke(1.5.dp, accentColor),
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier.padding(VaiwuSpacing.medium),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.medium),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        Image(
+                            painter = painterResource(upgradeIconRes(option)),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, accentColor.copy(alpha = 0.7f), RoundedCornerShape(10.dp)),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(upgradeTitleRes(option)),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(Palette.TextPrimary),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(VaiwuSpacing.small))
+                                Text(
+                                    text = if (option.isNew) {
+                                        stringResource(R.string.survival_upgrade_new)
+                                    } else {
+                                        stringResource(R.string.survival_upgrade_level, option.nextLevel)
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                )
+                            }
                             Text(
-                                text = stringResource(upgradeTitleRes(option)),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(Palette.TextPrimary),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = if (option.isNew) {
-                                    stringResource(R.string.survival_upgrade_new)
-                                } else {
-                                    stringResource(R.string.survival_upgrade_level, option.nextLevel)
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = accentColor,
+                                text = stringResource(upgradeDescRes(option)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(Palette.TextSecondary),
                             )
                         }
-                        Text(
-                            text = stringResource(upgradeDescRes(option)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(Palette.TextSecondary),
-                        )
                     }
                 }
             }
@@ -704,4 +739,37 @@ private fun upgradeDescRes(option: SurvivalUpgradeOption): Int = when (option) {
         SurvivalPassiveKind.ElementalPower -> R.string.survival_p_power_desc
         SurvivalPassiveKind.Multishot -> R.string.survival_p_multishot_desc
     }
+}
+
+private fun weaponIconRes(kind: SurvivalWeaponKind): Int = when (kind) {
+    SurvivalWeaponKind.EnergyPulse -> R.drawable.survival_icon_w_pulse
+    SurvivalWeaponKind.BladeSlash -> R.drawable.survival_icon_w_blade
+    SurvivalWeaponKind.MagicBolt -> R.drawable.survival_icon_w_bolt
+    SurvivalWeaponKind.OrbitalSpheres -> R.drawable.survival_icon_w_orbitals
+    SurvivalWeaponKind.WindDaggers -> R.drawable.survival_icon_w_daggers
+    SurvivalWeaponKind.LightningStrike -> R.drawable.survival_icon_w_lightning
+    SurvivalWeaponKind.FireAura -> R.drawable.survival_icon_w_aura
+}
+
+private fun upgradeIconRes(option: SurvivalUpgradeOption): Int = when (option) {
+    is SurvivalUpgradeOption.Weapon -> weaponIconRes(option.kind)
+    is SurvivalUpgradeOption.Passive -> when (option.kind) {
+        SurvivalPassiveKind.SwiftBoots -> R.drawable.survival_icon_p_boots
+        SurvivalPassiveKind.SoulMagnet -> R.drawable.survival_icon_p_magnet
+        SurvivalPassiveKind.Haste -> R.drawable.survival_icon_p_haste
+        SurvivalPassiveKind.VitalHeart -> R.drawable.survival_icon_p_heart
+        SurvivalPassiveKind.ElementalPower -> R.drawable.survival_icon_p_power
+        SurvivalPassiveKind.Multishot -> R.drawable.survival_icon_p_multishot
+    }
+}
+
+private fun activeSkillIconRes(skill: HeroActiveSkillKind): Int = when (skill) {
+    HeroActiveSkillKind.AoiIceWave -> R.drawable.survival_skill_aoi
+    HeroActiveSkillKind.HinaWindGust -> R.drawable.survival_skill_hina
+    HeroActiveSkillKind.RinFlameBurst -> R.drawable.survival_skill_rin
+    HeroActiveSkillKind.YukiDrain -> R.drawable.survival_skill_yuki
+    HeroActiveSkillKind.AkaneSmokeVeil -> R.drawable.survival_skill_akane
+    HeroActiveSkillKind.UniHealLight -> R.drawable.survival_skill_uni
+    HeroActiveSkillKind.KolobokEarthTremor -> R.drawable.survival_skill_kolobok
+    HeroActiveSkillKind.VesperShadowStep -> R.drawable.survival_skill_vesper
 }

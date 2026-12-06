@@ -57,4 +57,39 @@ class AssetCatalogTest {
         assertEquals(3, resolveSpriteFrames("sprite_akane_sleepy", available).size)
         assertEquals(3, resolveSpriteFrames("sprite_aoi_idle", available).size)
     }
+
+    @Test
+    fun everySurvivalPickupFloorAndIconAssetExists() {
+        val pickupNames = su.neit.vaiwu.survival.SurvivalPickupKind.entries.map {
+            su.neit.vaiwu.survival.pickupAssetName(it)
+        }
+        assertEquals(emptyList<String>(), missing(pickupNames + "survival_floor_tile.png"))
+
+        val drawables = File("src/main/res/drawable")
+        val requiredDrawables = listOf(
+            "survival_icon_w_pulse.png",
+            "survival_icon_w_blade.png",
+            "survival_icon_w_bolt.png",
+            "survival_icon_w_orbitals.png",
+            "survival_icon_w_daggers.png",
+            "survival_icon_w_lightning.png",
+            "survival_icon_w_aura.png",
+            "survival_icon_p_boots.png",
+            "survival_icon_p_magnet.png",
+            "survival_icon_p_haste.png",
+            "survival_icon_p_heart.png",
+            "survival_icon_p_power.png",
+            "survival_icon_p_multishot.png",
+            "survival_skill_aoi.png",
+            "survival_skill_hina.png",
+            "survival_skill_rin.png",
+            "survival_skill_yuki.png",
+            "survival_skill_akane.png",
+            "survival_skill_uni.png",
+            "survival_skill_kolobok.png",
+            "survival_skill_vesper.png",
+        )
+        val missingDrawables = requiredDrawables.filterNot { File(drawables, it).isFile }
+        assertEquals(emptyList<String>(), missingDrawables)
+    }
 }
