@@ -20,6 +20,7 @@ import su.neit.vaiwu.combat.TacticalCombat
 import su.neit.vaiwu.survival.SurvivalEngine
 import su.neit.vaiwu.survival.SurvivalMapKind
 import su.neit.vaiwu.survival.SurvivalMode
+import su.neit.vaiwu.survival.SurvivalMusicPlayer
 import su.neit.vaiwu.survival.SurvivalResult
 import su.neit.vaiwu.survival.SurvivalSoundEvent
 import java.io.File
@@ -56,6 +57,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     private var storedProgress = progressStore.load()
     private val secretStore = SecretStore(settingsStore)
     private val soundPlayer = SoundPlayer(application.cacheDir)
+    private val survivalMusicPlayer = SurvivalMusicPlayer(application.cacheDir)
     private val voiceLinePlayer = VoiceLinePlayer(application)
     private var inForeground = true
     private var backgroundedAt = 0L
@@ -204,6 +206,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         soundPlayer.enabled = _soundEnabled.value
+        survivalMusicPlayer.setEnabled(_soundEnabled.value)
         loadSavedPet()
         viewModelScope.launch {
             while (isActive) {
@@ -267,6 +270,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     fun onBackground() {
         if (!inForeground) return
         inForeground = false
+        survivalMusicPlayer.stop()
         backgroundedAt = System.currentTimeMillis()
         backgroundSave = if (_snapshot.value != null) pet.save() else null
         if (backgroundSave != null) {
@@ -486,6 +490,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             if (!_survivalSettled.value) {
                 pet.cancelPlay()
             }
+            survivalMusicPlayer.stop()
             _survivalEngine.value = null
             _survivalSettled.value = false
             savePet()
@@ -701,12 +706,17 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Opens the Survival pre-run menu where the player chooses mode and map. */
     fun openSurvivalMenu() {
+        survivalMusicPlayer.stop()
         _survivalEngine.value = null
         _survivalSettled.value = false
         if (_screen.value != AppScreen.Survival) {
             openFocus(AppScreen.Survival)
         }
         playSfx(Sfx.Tap)
+    }
+
+    fun setSurvivalMusicDucked(ducked: Boolean) {
+        survivalMusicPlayer.setDucked(ducked)
     }
 
     fun selectSurvivalMode(mode: SurvivalMode) {
@@ -755,6 +765,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             if (_screen.value != AppScreen.Survival) {
                 openFocus(AppScreen.Survival)
             }
+            survivalMusicPlayer.play(mapKind, duck = false)
             postSystemMessage(text(R.string.survival_started))
             playSfx(Sfx.Encounter)
         }
@@ -765,6 +776,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     fun finishSurvival(result: SurvivalResult) {
         if (_survivalSettled.value) return
         _survivalSettled.value = true
+        survivalMusicPlayer.stop()
         val inv = _inventory.value ?: pet.inventory()
         val outcome = if (result.victory) BattleOutcome.Victory else BattleOutcome.Defeat
         pet.settleTacticalBattle(
@@ -1015,6 +1027,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSoundEnabled(enabled: Boolean) {
         soundPlayer.enabled = enabled
+        survivalMusicPlayer.setEnabled(enabled)
         _soundEnabled.value = enabled
         settingsStore.edit().putBoolean(SoundPreference, enabled).apply()
         // Confirm that turning sound back on actually works.
@@ -1298,6 +1311,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         flushSave()
         saveStore.close()
         soundPlayer.close()
+        survivalMusicPlayer.close()
         voiceLinePlayer.release()
         super.onCleared()
         pet.close()

@@ -79,6 +79,7 @@ fun SurvivalScreen(
     onFinished: (SurvivalResult) -> Unit,
     onPlayAgain: () -> Unit,
     onExit: () -> Unit,
+    onMusicDuckChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var snapshot by remember(engine) { mutableStateOf(engine.snapshot()) }
@@ -94,6 +95,15 @@ fun SurvivalScreen(
 
     val currentOnSound by rememberUpdatedState(onSoundEvent)
     val currentOnFinished by rememberUpdatedState(onFinished)
+    val currentOnMusicDuck by rememberUpdatedState(onMusicDuckChanged)
+
+    LaunchedEffect(snapshot.phase, codexOpen) {
+        currentOnMusicDuck(
+            codexOpen ||
+                snapshot.phase == SurvivalPhase.LevelUp ||
+                snapshot.phase == SurvivalPhase.Paused,
+        )
+    }
 
     LaunchedEffect(engine) {
         var lastFrameNs = 0L

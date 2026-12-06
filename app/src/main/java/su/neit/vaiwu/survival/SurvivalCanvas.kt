@@ -88,6 +88,13 @@ fun SurvivalCanvas(
             resolveSpriteFrames(base, available).ifEmpty { listOf(kind.assetFile) }
         }
     }
+    val heroWalkFrames = remember(characterSlug) {
+        val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
+        listOf(
+            "sprite_${characterSlug}_walk_01.png",
+            "sprite_${characterSlug}_walk_02.png",
+        ).filter { it in available }
+    }
     val assetNames = remember(characterSlug, snapshot.mapKind) {
         val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
         buildList {
@@ -96,6 +103,7 @@ fun SurvivalCanvas(
                 val frames = resolveSpriteFrames(base, available)
                 if (frames.isNotEmpty()) addAll(frames) else add("$base.png")
             }
+            addAll(heroWalkFrames)
             enemyFramesByKind.values.forEach { addAll(it) }
             snapshot.mapKind.obstaclePool.forEach { add(it.assetFile) }
             addAll(snapshot.mapKind.floorTiles)
@@ -415,13 +423,18 @@ fun SurvivalCanvas(
             else -> Emotion.Idle
         }
         val emoFrames = heroFramesByEmotion[emotion].orEmpty()
-        val frameIndex = if (emoFrames.size > 1) {
-            val frameRate = if (snapshot.isMoving) 5.5f else 2.4f
-            ((snapshot.elapsedSec * frameRate).toInt()) % emoFrames.size
+        val heroAsset = if (snapshot.isMoving && emotion == Emotion.Idle && heroWalkFrames.isNotEmpty()) {
+            val walkIndex = ((snapshot.walkCycleSec * 4.8f).toInt().coerceAtLeast(0)) % heroWalkFrames.size
+            heroWalkFrames[walkIndex]
         } else {
-            0
+            val frameIndex = if (emoFrames.size > 1) {
+                val frameRate = if (snapshot.isMoving) 5.5f else 2.4f
+                ((snapshot.elapsedSec * frameRate).toInt()) % emoFrames.size
+            } else {
+                0
+            }
+            emoFrames.getOrElse(frameIndex) { "sprite_${characterSlug}_${emotionIds[emotion]}.png" }
         }
-        val heroAsset = emoFrames.getOrElse(frameIndex) { "sprite_${characterSlug}_${emotionIds[emotion]}.png" }
         val heroBmp = bitmaps[heroAsset] ?: bitmaps["sprite_${characterSlug}_${emotionIds[Emotion.Idle]}.png"]
         val heroAlpha = when {
             snapshot.hurtFlash -> 0.55f

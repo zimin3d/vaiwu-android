@@ -335,6 +335,7 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                         onSoundEvent = viewModel::playSurvivalSfx,
                                         onFinished = viewModel::finishSurvival,
                                         onPlayAgain = { viewModel.startSurvival() },
+                                        onMusicDuckChanged = viewModel::setSurvivalMusicDucked,
                                         onExit = {
                                             if (isTacticalRoundActive(
                                                     AppScreen.Survival,

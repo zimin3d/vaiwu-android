@@ -25,6 +25,14 @@ class AssetCatalogTest {
     }
 
     @Test
+    fun everyCharacterHasTwoWalkFrames() {
+        val names = characterIds.flatMap { character ->
+            listOf("sprite_${character}_walk_01.png", "sprite_${character}_walk_02.png")
+        }
+        assertEquals(emptyList<String>(), missing(names))
+    }
+
+    @Test
     fun everyMonsterSpriteExists() {
         val names = (0 until 6).map { monsterAsset(it) }
         assertEquals(emptyList<String>(), missing(names))

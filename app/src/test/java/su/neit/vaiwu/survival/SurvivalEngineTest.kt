@@ -411,4 +411,27 @@ class SurvivalEngineTest {
             assertTrue("Step bob must stay subtle", walk.bobPx in 0f..4.0f)
         }
     }
+
+    @Test
+    fun survivalMusicSynthGeneratesDistinctNonSilentWavLoops() {
+        val wavs = SurvivalMapKind.entries.associateWith { map ->
+            val wav = SurvivalMusicSynth.renderLoopWav(map, sampleRate = 8_000)
+            assertTrue("${map.name} WAV header must be >= 44 bytes", wav.size > 44 + 8_000 * 2 * 8)
+            assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
+            assertEquals("WAVE", String(wav, 8, 4, Charsets.US_ASCII))
+            var maxAbs = 0
+            for (i in 44 until wav.size - 1 step 2) {
+                val lo = wav[i].toInt() and 0xFF
+                val hi = wav[i + 1].toInt()
+                val sample = (hi shl 8) or lo
+                val a = kotlin.math.abs(sample)
+                if (a > maxAbs) maxAbs = a
+            }
+            assertTrue("${map.name} music loop must be audible (maxAbs=$maxAbs)", maxAbs > 2_500)
+            wav
+        }
+        val ruins = wavs[SurvivalMapKind.StoneRuins]!!
+        val forest = wavs[SurvivalMapKind.TwilightForest]!!
+        assertFalse("StoneRuins and TwilightForest themes must differ", ruins.contentEquals(forest))
+    }
 }
