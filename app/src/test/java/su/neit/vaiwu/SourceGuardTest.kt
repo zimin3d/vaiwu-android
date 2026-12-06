@@ -67,4 +67,28 @@ class SourceGuardTest {
             }
         assertEquals("Clock read inside composable files: $offenders", emptyList<String>(), offenders)
     }
+
+    /**
+     * Regression: rotating the phone recreated MainActivity, which called
+     * `viewModel.onBackground()` in `onStop()` followed by `onForeground()`,
+     * resetting active Survival / Battle / MiniGame / RPS rounds back to Home.
+     */
+    @Test
+    fun orientationChangesPreserveActiveGameSession() {
+        val mainActivity = File("src/main/java/su/neit/vaiwu/MainActivity.kt").readText()
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+
+        assertEquals(
+            "MainActivity.onStop() must skip onBackground() during configuration changes",
+            true,
+            mainActivity.contains("isChangingConfigurations"),
+        )
+        assertEquals(
+            "AndroidManifest.xml must declare configChanges with orientation and screenSize on MainActivity",
+            true,
+            manifest.contains("android:configChanges=") &&
+                manifest.contains("orientation") &&
+                manifest.contains("screenSize"),
+        )
+    }
 }
