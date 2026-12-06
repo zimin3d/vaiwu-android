@@ -386,15 +386,16 @@ fun SurvivalCanvas(
             }
         }
 
-        // 6. Player heroine (multi-frame sprite + walk squash/stretch & tilt)
+        // 6. Player heroine (clean upright sprite + subtle vertical step hop, no wobble/squash)
         val playerScreen = toScreen(snapshot.playerX, snapshot.playerY)
         val playerRadiusPx = SurvivalCatalog.PLAYER_RADIUS * worldScale
-        val stepSin = sin(snapshot.walkCycleSec * 14f)
-        val bobPx = if (snapshot.isMoving) abs(stepSin) * 5.0f * worldScale else sin(snapshot.elapsedSec * 2.6f) * 1.4f * worldScale
-        val heroScaleX = if (snapshot.isMoving) 1f + stepSin * 0.045f else 1f + sin(snapshot.elapsedSec * 2.6f) * 0.015f
-        val heroScaleY = if (snapshot.isMoving) 1f - stepSin * 0.045f else 1f - sin(snapshot.elapsedSec * 2.6f) * 0.015f
-        val heroTiltDeg = if (snapshot.isMoving) stepSin * 4.2f else 0f
-        val heroShadowScale = (1f - (bobPx / (playerRadiusPx * 1.8f)).coerceIn(0f, 0.22f))
+        val heroPose = heroAnimationPose(
+            isMoving = snapshot.isMoving,
+            walkCycleSec = snapshot.walkCycleSec,
+            worldScale = worldScale,
+        )
+        val bobPx = heroPose.bobPx
+        val heroShadowScale = heroPose.shadowScale
         drawOval(
             color = Color.Black.copy(alpha = 0.38f),
             topLeft = Offset(playerScreen.x - playerRadiusPx * 0.9f * heroShadowScale, playerScreen.y + playerRadiusPx * 0.65f),
@@ -433,9 +434,9 @@ fun SurvivalCanvas(
                 center = Offset(playerScreen.x, playerScreen.y - bobPx),
                 targetHeightPx = playerRadiusPx * 2.9f,
                 flipX = snapshot.facingLeft,
-                scaleX = heroScaleX,
-                scaleY = heroScaleY,
-                rotationDeg = heroTiltDeg,
+                scaleX = heroPose.scaleX,
+                scaleY = heroPose.scaleY,
+                rotationDeg = heroPose.rotationDeg,
                 alpha = heroAlpha,
             )
         } else {
@@ -723,6 +724,33 @@ private fun DrawScope.drawDiamond(center: Offset, radius: Float, color: Color) {
     }
     drawPath(path, color = color)
     drawPath(path, color = Color.White.copy(alpha = 0.55f), style = Stroke(width = 1.5f))
+}
+
+internal data class HeroAnimPose(
+    val bobPx: Float,
+    val scaleX: Float,
+    val scaleY: Float,
+    val rotationDeg: Float,
+    val shadowScale: Float,
+)
+
+internal fun heroAnimationPose(
+    isMoving: Boolean,
+    walkCycleSec: Float,
+    worldScale: Float,
+): HeroAnimPose {
+    // Keep the heroine upright without tilt or rubbery squash/stretch;
+    // only apply a subtle vertical footstep lift while walking.
+    val step = if (isMoving) abs(sin(walkCycleSec * 10f)) else 0f
+    val bobPx = step * 2.4f * worldScale
+    val shadowScale = (1f - step * 0.08f).coerceIn(0.88f, 1f)
+    return HeroAnimPose(
+        bobPx = bobPx,
+        scaleX = 1f,
+        scaleY = 1f,
+        rotationDeg = 0f,
+        shadowScale = shadowScale,
+    )
 }
 
 private data class EnemyAnimPose(

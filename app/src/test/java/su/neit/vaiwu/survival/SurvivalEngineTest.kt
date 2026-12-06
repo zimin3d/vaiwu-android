@@ -394,4 +394,21 @@ class SurvivalEngineTest {
         assertEquals(SurvivalMapKind.TwilightForest, snap.mapKind)
         assertEquals(55L, snap.worldSeed)
     }
+
+    @Test
+    fun heroAnimationStaysUprightWithoutWobbleOrSquash() {
+        val idle = heroAnimationPose(isMoving = false, walkCycleSec = 1.2f, worldScale = 1.5f)
+        assertEquals(0f, idle.bobPx, 0.001f)
+        assertEquals(1f, idle.scaleX, 0.001f)
+        assertEquals(1f, idle.scaleY, 0.001f)
+        assertEquals(0f, idle.rotationDeg, 0.001f)
+
+        for (i in 0..20) {
+            val walk = heroAnimationPose(isMoving = true, walkCycleSec = i * 0.13f, worldScale = 1.5f)
+            assertEquals("Hero must not squash/stretch X", 1f, walk.scaleX, 0.001f)
+            assertEquals("Hero must not squash/stretch Y", 1f, walk.scaleY, 0.001f)
+            assertEquals("Hero must not tilt/wobble", 0f, walk.rotationDeg, 0.001f)
+            assertTrue("Step bob must stay subtle", walk.bobPx in 0f..4.0f)
+        }
+    }
 }
