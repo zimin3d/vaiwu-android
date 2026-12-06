@@ -263,12 +263,12 @@ private fun SurvivalMapCard(
             Box(
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(RoundedCornerShape(VaiwuRadius.button))
+                    .clip(RoundedCornerShape(VaiwuRadius.field))
                     .background(Color(mapKind.fallbackTileA))
                     .border(
                         width = 1.5.dp,
                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        shape = RoundedCornerShape(VaiwuRadius.button),
+                        shape = RoundedCornerShape(VaiwuRadius.field),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -333,7 +333,7 @@ private fun SurvivalMapCard(
                 Text(
                     text = stringResource(mapBadgeRes(mapKind)),
                     style = MaterialTheme.typography.labelSmall,
-                    color = VaiwuColors.secondary,
+                    color = MaterialTheme.colorScheme.secondary,
                     fontWeight = FontWeight.Medium,
                 )
             }
