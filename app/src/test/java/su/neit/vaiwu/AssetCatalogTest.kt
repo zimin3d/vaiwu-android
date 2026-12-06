@@ -93,4 +93,15 @@ class AssetCatalogTest {
         val missingDrawables = requiredDrawables.filterNot { File(drawables, it).isFile }
         assertEquals(emptyList<String>(), missingDrawables)
     }
+
+    @Test
+    fun everyMonsterHasFourAnimationFrames() {
+        val available = assets.list()?.toSet().orEmpty()
+        val incomplete = su.neit.vaiwu.survival.SurvivalEnemyKind.entries.mapNotNull { kind ->
+            val base = kind.assetFile.removeSuffix(".png")
+            val count = resolveSpriteFrames(base, available).size
+            if (count < 4) "$base=$count" else null
+        }
+        assertEquals("Every monster must ship 4 animation frames: $incomplete", emptyList<String>(), incomplete)
+    }
 }

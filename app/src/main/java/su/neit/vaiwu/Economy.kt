@@ -67,4 +67,5 @@ enum class AppScreen {
     Settings,
     Heroines,
     Help,
+    Progress,
 }

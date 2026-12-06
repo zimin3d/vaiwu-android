@@ -91,4 +91,19 @@ class SourceGuardTest {
                 manifest.contains("screenSize"),
         )
     }
+
+    /**
+     * Regression: passing a non-null lambda `bottomBar = { currentTab?.let { ... } }`
+     * tricked `VaiwuScaffold` into stripping `WindowInsetsSides.Bottom` on every
+     * focus screen (Battle, Survival, Shop), letting the Android nav bar cover controls.
+     */
+    @Test
+    fun vaiwuAppPassesNullableBottomBarToScaffold() {
+        val appSource = File("src/main/java/su/neit/vaiwu/VaiwuApp.kt").readText()
+        assertEquals(
+            "VaiwuApp must pass `bottomBar = currentTab?.let {` so focus screens receive bottom system insets",
+            true,
+            appSource.contains("bottomBar = currentTab?.let"),
+        )
+    }
 }

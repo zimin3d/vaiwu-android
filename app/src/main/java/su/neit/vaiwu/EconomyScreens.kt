@@ -256,9 +256,9 @@ private fun ShopItemCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                // The bag line is rendered for every not-yet-owned item so the
-                // card keeps a constant number of text lines across purchases.
-                if (item.count > 0 || !item.owned) {
+                // Show bag count for consumables and battle potions (HP/MP),
+                // not for one-time equipment items.
+                if (item.kind != ShopItemKind.Equipment) {
                     Text(
                         text = stringResource(R.string.shop_in_bag, item.count),
                         color = MaterialTheme.colorScheme.secondary,
@@ -271,7 +271,7 @@ private fun ShopItemCard(
                         color = MaterialTheme.colorScheme.secondary,
                         style = MaterialTheme.typography.labelMedium,
                     )
-                } else if (item.count > 0) {
+                } else if (item.count > 0 && item.kind == ShopItemKind.Consumable) {
                     // Something is already in the bag: using it is the main
                     // action, buying another one is secondary. Both actions sit
                     // in one row of equal-height buttons, so the card never
@@ -533,7 +533,9 @@ private fun WardrobeOutfitCard(
                     onClick = onClick,
                     enabled = false,
                     contentPadding = PaddingValues(horizontal = VaiwuSpacing.small, vertical = 4.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = VaiwuSizes.minTouchTarget),
                 ) {
                     Text(
                         text = stringResource(R.string.wardrobe_wearing),
@@ -545,7 +547,9 @@ private fun WardrobeOutfitCard(
                 Button(
                     onClick = onClick,
                     contentPadding = PaddingValues(horizontal = VaiwuSpacing.small, vertical = 4.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = VaiwuSizes.minTouchTarget),
                 ) {
                     Text(
                         text = stringResource(R.string.wardrobe_wear),
@@ -574,6 +578,8 @@ fun PetScreen(
     heroinesState: HeroinesUiState = HeroinesUiState(),
     onActivateOutfit: (String?) -> Unit = {},
     onOpenWardrobeCatalog: () -> Unit = {},
+    progressState: ProgressUiState = ProgressUiState(),
+    onOpenProgress: () -> Unit = {},
 ) {
     var pendingSale by remember { mutableStateOf<EquipmentSnapshot?>(null) }
     Column(
@@ -587,6 +593,24 @@ fun PetScreen(
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
+        Spacer(Modifier.height(VaiwuSpacing.small))
+        SectionCard(title = stringResource(R.string.progress_title)) {
+            Text(
+                text = stringResource(
+                    R.string.progress_summary_badge,
+                    progressState.unlockedCount,
+                    progressState.totalCount,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = VaiwuColors.accent,
+                fontWeight = FontWeight.SemiBold,
+            )
+            VaiwuSecondaryButton(
+                text = stringResource(R.string.progress_open_button),
+                onClick = onOpenProgress,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Spacer(Modifier.height(VaiwuSpacing.small))
         WardrobeSection(
             pet = pet,
@@ -638,7 +662,7 @@ fun PetScreen(
             text = stringResource(R.string.bag_title),
             style = MaterialTheme.typography.titleLarge,
         )
-        val carried = shopItems.filter { it.count > 0 }
+        val carried = shopItems.filter { it.count > 0 && it.kind == ShopItemKind.Consumable }
         if (carried.isEmpty()) {
             Text(
                 text = stringResource(R.string.bag_empty),

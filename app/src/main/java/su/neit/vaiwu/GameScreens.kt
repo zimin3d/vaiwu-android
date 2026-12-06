@@ -459,7 +459,11 @@ fun MiniGameScreen(
         } else {
             when (state.kind) {
                 MiniGameKind.Guess -> MiniGameGuess(pet, state, onChoice)
-                MiniGameKind.Hearts -> MiniGameHearts(state, onChoice)
+                MiniGameKind.Hearts -> MiniGameHearts(
+                    state = state,
+                    onChoice = onChoice,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
                 MiniGameKind.Melody -> MiniGameMelody(state, onChoice, onNote)
                 MiniGameKind.Math -> MiniGameMath(state, onChoice)
             }
@@ -509,34 +513,43 @@ private fun MiniGameGuess(
 
 /** "Catch the Hearts" mini-game view: places a tappable heart inside the available bounds. */
 @Composable
-private fun MiniGameHearts(state: MiniGameState, onChoice: (Int) -> Unit) {
-    Text(
-        text = stringResource(R.string.mini_hearts_caught, state.heartsCaught, HEARTS_TARGET_COUNT) +
-            " " + stringResource(R.string.mini_time_left, remainingSecondsCeil(state.remainingMs)),
-        style = MaterialTheme.typography.bodyLarge,
-    )
-    val heartPx = with(LocalDensity.current) { HEART_TARGET_SIZE.roundToPx() }
-    val tapLabel = stringResource(R.string.mini_hearts_tap)
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        Icon(
-            imageVector = VaiwuIcons.heart,
-            contentDescription = tapLabel,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset {
-                    val (x, y) = heartOffsetPx(
-                        containerWidth = constraints.maxWidth,
-                        containerHeight = constraints.maxHeight,
-                        iconSize = heartPx,
-                        heartX = state.heartX,
-                        heartY = state.heartY,
-                    )
-                    IntOffset(x, y)
-                }
-                .size(HEART_TARGET_SIZE)
-                .clickable(role = Role.Button) { onChoice(0) },
-            tint = VaiwuColors.heartTint,
+private fun MiniGameHearts(
+    state: MiniGameState,
+    onChoice: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.mini_hearts_caught, state.heartsCaught, HEARTS_TARGET_COUNT) +
+                " " + stringResource(R.string.mini_time_left, remainingSecondsCeil(state.remainingMs)),
+            style = MaterialTheme.typography.bodyLarge,
         )
+        val heartPx = with(LocalDensity.current) { HEART_TARGET_SIZE.roundToPx() }
+        val tapLabel = stringResource(R.string.mini_hearts_tap)
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Icon(
+                imageVector = VaiwuIcons.heart,
+                contentDescription = tapLabel,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset {
+                        val (x, y) = heartOffsetPx(
+                            containerWidth = constraints.maxWidth,
+                            containerHeight = constraints.maxHeight,
+                            iconSize = heartPx,
+                            heartX = state.heartX,
+                            heartY = state.heartY,
+                        )
+                        IntOffset(x, y)
+                    }
+                    .size(HEART_TARGET_SIZE)
+                    .clickable(role = Role.Button) { onChoice(0) },
+                tint = VaiwuColors.heartTint,
+            )
+        }
     }
 }
 

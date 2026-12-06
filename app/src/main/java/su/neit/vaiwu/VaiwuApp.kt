@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -120,6 +121,7 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
     val soundEnabled by viewModel.soundEnabled.collectAsStateWithLifecycle()
     val shopCategory by viewModel.shopCategory.collectAsStateWithLifecycle()
     val feedMenuOpen by viewModel.feedMenuOpen.collectAsStateWithLifecycle()
+    val progressState by viewModel.progressState.collectAsStateWithLifecycle()
     val hour by viewModel.hour.collectAsStateWithLifecycle()
 
     var confirmingReset by remember { mutableStateOf(false) }
@@ -169,6 +171,17 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                     actions = {
                         if (screen == AppScreen.Home) {
                             CoinChip(coins = pet.coins)
+                            IconButton(onClick = viewModel::openProgress) {
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = stringResource(R.string.progress_title),
+                                    tint = if (progressState.unclaimedCount > 0) {
+                                        VaiwuColors.accent
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
                         }
                         IconButton(onClick = viewModel::openSettings) {
                             Icon(
@@ -179,8 +192,8 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                     },
                 )
             },
-            bottomBar = {
-                currentTab?.let { tab ->
+            bottomBar = currentTab?.let { tab ->
+                {
                     VaiwuBottomBar(
                         selected = tab,
                         onSelect = viewModel::openTab,
@@ -238,6 +251,8 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                 heroinesState = heroinesState,
                                 onActivateOutfit = viewModel::activateHeroine,
                                 onOpenWardrobeCatalog = viewModel::openHeroines,
+                                progressState = progressState,
+                                onOpenProgress = viewModel::openProgress,
                             )
                             AppScreen.Chat -> ChatScreen(
                                 messages = chatMessages,
@@ -352,6 +367,10 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                 onDelete = viewModel::deleteHeroine,
                             )
                             AppScreen.Help -> HelpScreen()
+                            AppScreen.Progress -> ProgressScreen(
+                                state = progressState,
+                                onClaimAchievement = viewModel::claimAchievement,
+                            )
                         }
                     }
                     // System messages float OVER the content at the top: an
@@ -474,6 +493,7 @@ internal fun screenTitleRes(screen: AppScreen): Int = when (screen) {
     AppScreen.Settings -> R.string.settings_title
     AppScreen.Heroines -> R.string.heroines_title
     AppScreen.Help -> R.string.help_title
+    AppScreen.Progress -> R.string.progress_title
 }
 
 /** Modal dialog family driving the GitHub self-update flow (checking, available, downloading, error). */

@@ -303,4 +303,40 @@ class SurvivalEngineTest {
         assertTrue(SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.PuffBomb).explodesOnProximity)
         assertTrue(SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.Frostling).bonusSupportDropChance > 0f)
     }
+
+    @Test
+    fun evolutionCatalogCoversEveryWeaponAndEngineUnlocksEvolution() {
+        val evolutions = SurvivalWeaponKind.entries.map { SurvivalCatalog.evolutionForWeapon(it) }
+        assertEquals(SurvivalWeaponKind.entries.size, evolutions.distinct().size)
+
+        val engine = SurvivalEngine(
+            hero = testHero(hp = 999, maxHp = 999, strength = 25, magic = 25, weaponId = WeaponId.Fists),
+            seed = 101L,
+        )
+        var evolutionSeen = false
+        for (tick in 0 until 6000) {
+            val ix = if ((tick / 35) % 2 == 0) 0.5f else -0.5f
+            val iy = if ((tick / 25) % 2 == 0) 0.4f else -0.4f
+            engine.step(0.05f, ix, iy)
+            val snap = engine.snapshot()
+            if (snap.phase == SurvivalPhase.LevelUp) {
+                val evoIdx = snap.pendingUpgrades.indexOfFirst { it is SurvivalUpgradeOption.Evolution }
+                if (evoIdx >= 0) {
+                    evolutionSeen = true
+                    assertTrue(engine.chooseUpgrade(evoIdx))
+                    val after = engine.snapshot()
+                    assertTrue("Evolved weapon must appear in activeEvolutions", after.activeEvolutions.isNotEmpty())
+                    assertTrue("buildResult should report evolutionsUnlocked >= 1", engine.buildResult().evolutionsUnlocked >= 1)
+                    break
+                }
+                val preferred = snap.pendingUpgrades.indexOfFirst { opt ->
+                    (opt is SurvivalUpgradeOption.Weapon && opt.kind == SurvivalWeaponKind.EnergyPulse) ||
+                        (opt is SurvivalUpgradeOption.Passive && opt.kind == SurvivalPassiveKind.SoulMagnet)
+                }
+                assertTrue(engine.chooseUpgrade(if (preferred >= 0) preferred else 0))
+            }
+            if (snap.phase == SurvivalPhase.Victory || snap.phase == SurvivalPhase.Defeat) break
+        }
+        assertTrue("Expected at least one weapon evolution to unlock during high-kill run", evolutionSeen)
+    }
 }

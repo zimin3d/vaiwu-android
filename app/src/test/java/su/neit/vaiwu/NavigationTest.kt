@@ -172,4 +172,13 @@ class NavigationTest {
             isTacticalRoundActive(AppScreen.Survival, null, null, null, survivalActive = false),
         )
     }
+
+    @Test
+    fun progressScreenIsFocusScreenWithPetParent() {
+        assertEquals(null, AppScreen.Progress.tab)
+        assertEquals(true, AppScreen.Progress.isFocusScreen)
+        assertEquals(AppScreen.Pet, AppScreen.Progress.parentScreen)
+        assertEquals(AppScreen.Home, backTarget(AppScreen.Progress, listOf(AppScreen.Home)))
+        assertEquals(AppScreen.Pet, backTarget(AppScreen.Progress, emptyList()))
+    }
 }

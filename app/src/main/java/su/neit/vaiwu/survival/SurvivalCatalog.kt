@@ -18,6 +18,15 @@ object SurvivalCatalog {
     const val MAX_WEAPON_SLOTS = 4
     const val MAX_PASSIVE_SLOTS = 4
     const val MAX_UPGRADE_LEVEL = 5
+    const val EVOLVED_LEVEL = MAX_UPGRADE_LEVEL + 1
+
+    /** Returns the evolution recipe tied to a given [SurvivalWeaponKind]. */
+    fun evolutionForWeapon(kind: SurvivalWeaponKind): SurvivalEvolutionKind =
+        SurvivalEvolutionKind.entries.first { it.weapon == kind }
+
+    /** Returns all evolution recipes that require [kind] as their paired passive. */
+    fun evolutionsForPassive(kind: SurvivalPassiveKind): List<SurvivalEvolutionKind> =
+        SurvivalEvolutionKind.entries.filter { it.passive == kind }
 
     const val PLAYER_RADIUS = 20f
     const val BASE_PLAYER_SPEED = 175f

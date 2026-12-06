@@ -367,7 +367,7 @@ Java_su_neit_vaiwu_NativePet_nativeShop(JNIEnv* env, jobject, jlong handle)
                     : info.potion ? kShopKindPotion
                     : info.mpPotion ? kShopKindMpPotion
                     : kShopKindConsumable;
-                const int carried = kind == kShopKindConsumable ? p->consumableCount(id) : 0;
+                const int carried = vaiwu::android::shopItemCarriedCount(*p, items[index]);
                 const bool usable = kind == kShopKindConsumable && canUseShopItem(*p, items[index]);
                 jstring nameStr = javaString(env, tr(Lang::Ru, info.nameId));
                 jstring effectStr = javaString(env, shopEffect(info));
@@ -411,6 +411,24 @@ Java_su_neit_vaiwu_NativePet_nativeBuy(JNIEnv*, jobject, jlong handle, jint item
             return JNI_FALSE;
         }
         return buyShopItemToBag(*p, static_cast<ShopItem>(itemId)) ? JNI_TRUE : JNI_FALSE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_su_neit_vaiwu_NativePet_nativeGrantBonusCoins(JNIEnv*, jobject, jlong handle, jint amount)
+{
+    try {
+        auto* p = pet(handle);
+        if (p == nullptr || amount <= 0) {
+            return JNI_FALSE;
+        }
+        constexpr std::uint32_t kMaxAchievementReward = 500U;
+        const auto safeAmount = std::min<std::uint32_t>(
+            static_cast<std::uint32_t>(amount), kMaxAchievementReward);
+        p->addCoins(safeAmount);
+        return JNI_TRUE;
     } catch (...) {
         return JNI_FALSE;
     }

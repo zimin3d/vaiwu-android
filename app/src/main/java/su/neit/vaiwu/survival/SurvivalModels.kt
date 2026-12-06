@@ -43,6 +43,21 @@ enum class SurvivalPassiveKind {
     Multishot,
 }
 
+/** Evolved super-weapon unlocked by combining a Lv.5 weapon with its paired passive. */
+enum class SurvivalEvolutionKind(
+    val weapon: SurvivalWeaponKind,
+    val passive: SurvivalPassiveKind,
+    val element: Element,
+) {
+    AstralResonance(SurvivalWeaponKind.EnergyPulse, SurvivalPassiveKind.SoulMagnet, Element.Light),
+    CrimsonVortex(SurvivalWeaponKind.BladeSlash, SurvivalPassiveKind.Haste, Element.Fire),
+    StarBarrage(SurvivalWeaponKind.MagicBolt, SurvivalPassiveKind.Multishot, Element.Light),
+    EclipseRing(SurvivalWeaponKind.OrbitalSpheres, SurvivalPassiveKind.SwiftBoots, Element.Dark),
+    TempestBlades(SurvivalWeaponKind.WindDaggers, SurvivalPassiveKind.ElementalPower, Element.Wind),
+    StormChain(SurvivalWeaponKind.LightningStrike, SurvivalPassiveKind.ElementalPower, Element.Light),
+    InfernoShield(SurvivalWeaponKind.FireAura, SurvivalPassiveKind.VitalHeart, Element.Fire),
+}
+
 /** Signature active skill tied to the heroine's `characterId` (0..7). */
 enum class HeroActiveSkillKind(val element: Element, val cooldownSec: Float) {
     AoiIceWave(Element.Water, 13f),
@@ -98,6 +113,7 @@ data class SurvivalWeaponSlot(
     val kind: SurvivalWeaponKind,
     val level: Int,
     val cooldownRemaining: Float = 0f,
+    val evolved: Boolean = false,
 )
 
 data class SurvivalPassiveSlot(
@@ -119,6 +135,12 @@ sealed interface SurvivalUpgradeOption {
         val kind: SurvivalPassiveKind,
         override val nextLevel: Int,
         override val isNew: Boolean,
+    ) : SurvivalUpgradeOption
+
+    data class Evolution(
+        val kind: SurvivalEvolutionKind,
+        override val nextLevel: Int = SurvivalCatalog.EVOLVED_LEVEL,
+        override val isNew: Boolean = true,
     ) : SurvivalUpgradeOption
 }
 
@@ -197,6 +219,7 @@ data class SurvivalResult(
     val xpEarned: Int,
     val hpLeft: Int,
     val potionsLeft: Int,
+    val evolutionsUnlocked: Int = 0,
 )
 
 /** Immutable frame snapshot rendered by [SurvivalCanvas] and HUD composables. */
@@ -227,6 +250,7 @@ data class SurvivalSnapshot(
     val skillCooldownTotal: Float,
     val weapons: List<SurvivalWeaponSlot>,
     val passives: List<SurvivalPassiveSlot>,
+    val activeEvolutions: List<SurvivalEvolutionKind> = emptyList(),
     val pendingUpgrades: List<SurvivalUpgradeOption>,
     val bossHp: Int?,
     val bossMaxHp: Int?,

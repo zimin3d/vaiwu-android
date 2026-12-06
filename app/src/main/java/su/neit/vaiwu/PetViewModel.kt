@@ -50,8 +50,10 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     private val pet = NativePet()
     private val saveStore = PetSaveStore(File(application.filesDir, "pet.save"))
     private val settingsStore = application.getSharedPreferences("settings", 0)
+    private val progressStore = ProgressStore(settingsStore)
+    private var storedProgress = progressStore.load()
     private val secretStore = SecretStore(settingsStore)
-    private val soundPlayer = SoundPlayer()
+    private val soundPlayer = SoundPlayer(application.cacheDir)
     private val voiceLinePlayer = VoiceLinePlayer(application)
     private var inForeground = true
     private var backgroundedAt = 0L
@@ -79,6 +81,14 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _shopCategory = MutableStateFlow(0)
     val shopCategory: StateFlow<Int> = _shopCategory.asStateFlow()
+
+    private val _progressState = MutableStateFlow(
+        ProgressUiState(
+            stats = storedProgress.stats,
+            achievements = AchievementCatalog.evaluate(storedProgress.stats, storedProgress.claimedIds),
+        ),
+    )
+    val progressState: StateFlow<ProgressUiState> = _progressState.asStateFlow()
 
     private val history = mutableListOf<AppScreen>()
     private var messageCounter = 0L
@@ -374,6 +384,62 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         openFocus(AppScreen.Help)
     }
 
+    fun openProgress() {
+        playSfx(Sfx.Tap)
+        updateProgressStats { it }
+        openFocus(AppScreen.Progress)
+    }
+
+    fun claimAchievement(achievementId: String) {
+        val def = AchievementCatalog.all.firstOrNull { it.id == achievementId } ?: return
+        if (achievementId in storedProgress.claimedIds) return
+        val current = def.progressOf(storedProgress.stats)
+        if (current < def.target) return
+        if (!pet.grantBonusCoins(def.rewardCoins)) return
+        val nextClaimed = storedProgress.claimedIds + achievementId
+        val nextStats = storedProgress.stats.copy(
+            coinsEarned = storedProgress.stats.coinsEarned + def.rewardCoins,
+        )
+        storedProgress = storedProgress.copy(
+            stats = nextStats,
+            claimedIds = nextClaimed,
+            announcedIds = storedProgress.announcedIds + achievementId,
+        )
+        progressStore.save(storedProgress)
+        emitProgressState()
+        refreshPet()
+        refreshEconomy()
+        playSfx(Sfx.Win)
+        postSystemMessage(text(R.string.progress_reward_claimed_toast, def.rewardCoins))
+        savePet()
+    }
+
+    private fun updateProgressStats(transform: (ProfileStats) -> ProfileStats) {
+        val updated = transform(storedProgress.stats).withLiveMilestones(_snapshot.value, _inventory.value)
+        val evaluated = AchievementCatalog.evaluate(updated, storedProgress.claimedIds)
+        val newlyUnlocked = evaluated.filter { it.unlocked && it.definition.id !in storedProgress.announcedIds }
+        val nextAnnounced = if (newlyUnlocked.isNotEmpty()) {
+            storedProgress.announcedIds + newlyUnlocked.map { it.definition.id }
+        } else {
+            storedProgress.announcedIds
+        }
+        if (updated != storedProgress.stats || nextAnnounced != storedProgress.announcedIds) {
+            storedProgress = storedProgress.copy(stats = updated, announcedIds = nextAnnounced)
+            progressStore.save(storedProgress)
+            emitProgressState()
+            newlyUnlocked.firstOrNull()?.let { ach ->
+                postSystemMessage(text(R.string.progress_unlocked_toast, text(ach.definition.titleRes)))
+            }
+        }
+    }
+
+    private fun emitProgressState() {
+        _progressState.value = ProgressUiState(
+            stats = storedProgress.stats,
+            achievements = AchievementCatalog.evaluate(storedProgress.stats, storedProgress.claimedIds),
+        )
+    }
+
     fun goBack() {
         val current = _screen.value
         val target = backTarget(current, history.toList()) ?: return
@@ -449,6 +515,21 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         _rpsResult.value = result
         refreshPet()
         refreshEconomy()
+        updateProgressStats { s ->
+            when (result.outcome) {
+                RpsOutcome.Win -> {
+                    val streak = s.rpsCurrentStreak + 1
+                    s.copy(
+                        miniGamesWon = s.miniGamesWon + 1,
+                        coinsEarned = s.coinsEarned + result.reward.coerceAtLeast(0),
+                        rpsCurrentStreak = streak,
+                        rpsBestStreak = maxOf(s.rpsBestStreak, streak),
+                    )
+                }
+                RpsOutcome.Loss -> s.copy(rpsCurrentStreak = 0)
+                else -> s
+            }
+        }
         postSystemMessage(
             if (result.outcome == RpsOutcome.Win) {
                 quantity(R.plurals.rps_win, result.reward, result.reward)
@@ -500,6 +581,14 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         }
         refreshPet()
         refreshEconomy()
+        if (current.outcome > 0) {
+            updateProgressStats { s ->
+                s.copy(
+                    miniGamesWon = s.miniGamesWon + 1,
+                    coinsEarned = s.coinsEarned + current.reward.coerceAtLeast(0),
+                )
+            }
+        }
         postSystemMessage(
             when {
                 current.outcome > 0 -> quantity(R.plurals.rps_win, current.reward, current.reward)
@@ -650,6 +739,19 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         )
         refreshPet()
         refreshEconomy()
+        updateProgressStats { s ->
+            val sec = result.elapsedSec.toInt().coerceAtLeast(0)
+            s.copy(
+                survivalRuns = s.survivalRuns + 1,
+                survivalWins = s.survivalWins + if (result.victory) 1 else 0,
+                survivalBestTimeSec = maxOf(s.survivalBestTimeSec, sec),
+                survivalTotalKills = s.survivalTotalKills + result.kills.coerceAtLeast(0),
+                survivalBestKills = maxOf(s.survivalBestKills, result.kills.coerceAtLeast(0)),
+                survivalTotalEvolutions = s.survivalTotalEvolutions + result.evolutionsUnlocked.coerceAtLeast(0),
+                survivalBestEvolutions = maxOf(s.survivalBestEvolutions, result.evolutionsUnlocked.coerceAtLeast(0)),
+                coinsEarned = s.coinsEarned + result.coinsEarned.coerceAtLeast(0),
+            )
+        }
         if (result.victory) {
             postSpeech(phraseFor(PhraseContext.Victory) ?: text(R.string.survival_result_victory))
         } else {
@@ -708,6 +810,14 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
                 if (applyPlayBonus) {
                     postSpeech(phraseFor(PhraseContext.Victory) ?: text(R.string.battle_victory))
                 }
+                updateProgressStats { s ->
+                    s.copy(
+                        battlesWon = s.battlesWon + 1,
+                        dungeonsCleared = s.dungeonsCleared + if (isFinalDungeonRoom) 1 else 0,
+                        flawlessBattleWins = s.flawlessBattleWins + if (player.hp >= player.maxHp) 1 else 0,
+                        coinsEarned = s.coinsEarned + goldTotal.coerceAtLeast(0),
+                    )
+                }
                 session.copy(
                     state = finished,
                     undoStack = emptyList(),
@@ -736,6 +846,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
                     applyPlayOutcome = true,
                 )
                 postSpeech(phraseFor(PhraseContext.Fainted) ?: text(R.string.battle_fainted))
+                updateProgressStats { s -> s.copy(battlesLost = s.battlesLost + 1) }
                 session.copy(
                     state = finished,
                     undoStack = emptyList(),
@@ -875,12 +986,27 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Parses a user chat message for local intents (alarms, timers, weather, jokes) or sends it to OpenRouter. */
-    fun submitChat(rawText: String) = assistantDelegate.submitChat(rawText)
+    fun submitChat(rawText: String) {
+        if (rawText.isNotBlank()) {
+            updateProgressStats { s -> s.copy(chatMessagesSent = s.chatMessagesSent + 1) }
+        }
+        assistantDelegate.submitChat(rawText)
+    }
 
     /** Purchases one shop item into the bag (or unlocks equipment) and posts status feedback. */
     fun buyItem(itemId: Int) {
         val item = _shopItems.value.firstOrNull { it.id == itemId } ?: return
         val bought = pet.buy(itemId)
+        if (bought) {
+            val isPotion = item.kind == ShopItemKind.Potion || item.kind == ShopItemKind.MpPotion
+            updateProgressStats { s ->
+                s.copy(
+                    coinsSpent = s.coinsSpent + item.price.coerceAtLeast(0),
+                    itemsBought = s.itemsBought + 1,
+                    potionsBought = s.potionsBought + if (isPotion) 1 else 0,
+                )
+            }
+        }
         _systemMessage.value = when {
             bought && item.kind == ShopItemKind.Consumable ->
                 SystemMessage(messageCounter++, text(R.string.shop_bought_bag, item.name))
@@ -922,6 +1048,11 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         playSfx(if (result == UseResult.Ok) Sfx.Feed else Sfx.Tap)
         refreshPet()
         refreshEconomy()
+        if (result == UseResult.Ok) {
+            updateProgressStats { s ->
+                s.copy(careActions = s.careActions + 1, feeds = s.feeds + 1)
+            }
+        }
         savePet()
     }
 
@@ -953,6 +1084,9 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             else -> SystemMessage(messageCounter++, text(R.string.slot_freed))
         }
         playSfx(Sfx.Tap)
+        if (changed) {
+            updateProgressStats { it }
+        }
         savePet()
     }
 
@@ -1026,6 +1160,17 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
                 isSick = petNow?.isSick == true,
             ),
         )
+        if (feedback == CareFeedback.MedicineTaken) {
+            updateProgressStats { s -> s.copy(careActions = s.careActions + 1, cures = s.cures + 1) }
+        } else if (feedback == null && result == ActionResult.Ok) {
+            updateProgressStats { s ->
+                s.copy(
+                    careActions = s.careActions + 1,
+                    feeds = s.feeds + if (action == PetAction.Feed) 1 else 0,
+                    hugsAndTalks = s.hugsAndTalks + if (action == PetAction.Hug || action == PetAction.Talk) 1 else 0,
+                )
+            }
+        }
         savePet()
     }
 

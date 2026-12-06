@@ -90,6 +90,13 @@ fun SurvivalCanvas(
     val bitmaps = remember { mutableStateMapOf<String, Bitmap>() }
     val characterSlug = characterIds.getOrElse(snapshot.characterId) { characterIds.first() }
 
+    val enemyFramesByKind = remember(characterSlug) {
+        val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
+        SurvivalEnemyKind.entries.associateWith { kind ->
+            val base = kind.assetFile.removeSuffix(".png")
+            resolveSpriteFrames(base, available).ifEmpty { listOf(kind.assetFile) }
+        }
+    }
     val assetNames = remember(characterSlug) {
         val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
         buildList {
@@ -98,7 +105,7 @@ fun SurvivalCanvas(
                 val frames = resolveSpriteFrames(base, available)
                 if (frames.isNotEmpty()) addAll(frames) else add("$base.png")
             }
-            SurvivalEnemyKind.entries.forEach { add(it.assetFile) }
+            enemyFramesByKind.values.forEach { addAll(it) }
             addAll(COVER_ASSETS)
             add(FLOOR_TILE_ASSET)
             SurvivalPickupKind.entries.forEach { add(pickupAssetName(it)) }
@@ -281,7 +288,9 @@ fun SurvivalCanvas(
         for (enemy in sortedEnemies) {
             val p = toScreen(enemy.x, enemy.y)
             val rPx = enemy.radius * worldScale
-            val anim = enemyAnimationPose(enemy, snapshot.elapsedSec, worldScale)
+            val enemyFrames = enemyFramesByKind[enemy.kind].orEmpty()
+            val hasMultiFrame = enemyFrames.size > 1
+            val anim = enemyAnimationPose(enemy, snapshot.elapsedSec, worldScale, hasMultiFrame)
             val shadowScale = anim.shadowScale
             // Shadow (reacts to hop / hover altitude)
             drawOval(
@@ -320,7 +329,14 @@ fun SurvivalCanvas(
                 )
             }
 
-            val bmp = bitmaps[enemy.kind.assetFile]
+            val enemyFrameAsset = if (hasMultiFrame && !enemy.stunned) {
+                val frameRate = if (enemy.slowed) 3.6f else 6.2f
+                val idx = ((snapshot.elapsedSec * frameRate + (enemy.id % 11) * 0.63f).toInt().coerceAtLeast(0)) % enemyFrames.size
+                enemyFrames[idx]
+            } else {
+                enemy.kind.assetFile
+            }
+            val bmp = bitmaps[enemyFrameAsset] ?: bitmaps[enemy.kind.assetFile]
             if (bmp != null) {
                 drawBitmapAnimated(
                     bitmap = bmp,
@@ -709,6 +725,7 @@ private fun enemyAnimationPose(
     enemy: SurvivalEnemyView,
     elapsedSec: Float,
     worldScale: Float,
+    hasMultiFrame: Boolean = false,
 ): EnemyAnimPose {
     val phase = elapsedSec * (if (enemy.slowed) 4.2f else 8.5f) + (enemy.id % 19) * 0.63f
     var offsetX = 0f
@@ -718,70 +735,53 @@ private fun enemyAnimationPose(
     var rot = 0f
     var shadow = 1f
 
-    when (enemy.kind) {
-        // Floating / flying spirits & winged creatures: smooth levitation + gentle sway
-        SurvivalEnemyKind.Bat,
-        SurvivalEnemyKind.Moth,
-        SurvivalEnemyKind.Ghost,
-        SurvivalEnemyKind.Wisp,
-        SurvivalEnemyKind.Grimoire,
-        SurvivalEnemyKind.Frostling,
-        -> {
-            val hover = sin(phase * 0.72f)
-            offsetY = (-5.5f + hover * 4.5f) * worldScale
-            rot = cos(phase * 0.72f) * 5.5f
-            sx = 1f + hover * 0.04f
-            sy = 1f - hover * 0.04f
-            shadow = 0.85f + hover * 0.12f
+    if (hasMultiFrame) {
+        // Multi-frame sprites carry their own drawn motion: keep clean aspect
+        // ratio (no ugly squash/stretch deformation), adding only subtle hover
+        // altitude for flying spirits.
+        when (enemy.kind) {
+            SurvivalEnemyKind.Bat,
+            SurvivalEnemyKind.Moth,
+            SurvivalEnemyKind.Ghost,
+            SurvivalEnemyKind.Wisp,
+            SurvivalEnemyKind.Grimoire,
+            SurvivalEnemyKind.Frostling,
+            -> {
+                val hover = sin(phase * 0.65f)
+                offsetY = (-4.0f + hover * 3.0f) * worldScale
+                shadow = 0.88f + hover * 0.08f
+            }
+            else -> Unit
         }
-        // Bouncy / scurrying creatures: energetic squash-and-stretch hop
-        SurvivalEnemyKind.Slime,
-        SurvivalEnemyKind.Shroom,
-        SurvivalEnemyKind.Fox,
-        SurvivalEnemyKind.SilkSpider,
-        SurvivalEnemyKind.PuffBomb,
-        -> {
-            val s = sin(phase)
-            val hop = abs(s)
-            offsetY = -hop * 5.2f * worldScale
-            sx = 1f + (1f - hop) * 0.10f - hop * 0.06f
-            sy = 1f - (1f - hop) * 0.10f + hop * 0.08f
-            rot = s * 4.5f
-            shadow = 1f - hop * 0.20f
-        }
-        // Heavy / armored / boss walkers: weighty side-to-side stomp
-        SurvivalEnemyKind.CrystalBeetle,
-        SurvivalEnemyKind.Salamander,
-        SurvivalEnemyKind.Mimic,
-        SurvivalEnemyKind.Automaton,
-        SurvivalEnemyKind.Golem,
-        -> {
-            val stomp = sin(phase * 0.62f)
-            offsetY = -abs(stomp) * 2.6f * worldScale
-            rot = stomp * 4.2f
-            sx = 1f + abs(stomp) * 0.03f
-            sy = 1f - abs(stomp) * 0.03f
-            shadow = 1f - abs(stomp) * 0.08f
+    } else {
+        when (enemy.kind) {
+            SurvivalEnemyKind.Bat,
+            SurvivalEnemyKind.Moth,
+            SurvivalEnemyKind.Ghost,
+            SurvivalEnemyKind.Wisp,
+            SurvivalEnemyKind.Grimoire,
+            SurvivalEnemyKind.Frostling,
+            -> {
+                val hover = sin(phase * 0.72f)
+                offsetY = (-4.5f + hover * 3.5f) * worldScale
+                shadow = 0.88f + hover * 0.08f
+            }
+            else -> {
+                val hop = abs(sin(phase * 0.75f))
+                offsetY = -hop * 2.5f * worldScale
+                shadow = 1f - hop * 0.10f
+            }
         }
     }
 
-    // Armed PuffBomb swells and shakes right before exploding
+    // Armed PuffBomb shakes right before exploding
     if (enemy.telegraphArmed && !enemy.isBoss) {
-        val pulse = 1f + 0.22f * abs(sin(elapsedSec * 24f))
-        sx *= pulse
-        sy *= pulse
         offsetX += sin(elapsedSec * 60f) * 3.5f * worldScale
     }
 
     // Stunned wobble
     if (enemy.stunned) {
         offsetX += sin(elapsedSec * 42f + enemy.id) * 2.2f * worldScale
-    }
-
-    // Crisp hit-squash feedback when taking damage
-    if (enemy.hitFlash) {
-        sx *= 1.15f
-        sy *= 0.85f
     }
 
     return EnemyAnimPose(offsetX, offsetY, sx, sy, rot, shadow.coerceIn(0.65f, 1.15f))

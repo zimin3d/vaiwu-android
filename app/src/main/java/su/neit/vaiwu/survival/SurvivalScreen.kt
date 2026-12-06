@@ -11,16 +11,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,6 +59,7 @@ import su.neit.vaiwu.VaiwuColors
 import su.neit.vaiwu.VaiwuPrimaryButton
 import su.neit.vaiwu.VaiwuRadius
 import su.neit.vaiwu.VaiwuSecondaryButton
+import su.neit.vaiwu.VaiwuSizes
 import su.neit.vaiwu.VaiwuSpacing
 import su.neit.vaiwu.combat.elementColorArgb
 import kotlin.math.ceil
@@ -77,6 +83,8 @@ fun SurvivalScreen(
 ) {
     var snapshot by remember(engine) { mutableStateOf(engine.snapshot()) }
     var settled by remember(engine) { mutableStateOf(false) }
+    var codexOpen by remember(engine) { mutableStateOf(false) }
+    var codexPausedGame by remember(engine) { mutableStateOf(false) }
 
     var inputX by remember(engine) { mutableFloatStateOf(0f) }
     var inputY by remember(engine) { mutableFloatStateOf(0f) }
@@ -140,9 +148,19 @@ fun SurvivalScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // 2. Top HUD (XP bar, timer, kills, coins, pause, boss HP)
+        // 2. Top HUD (XP bar, HP bar, timer, kills, coins, skills codex, pause, boss HP)
         SurvivalTopHud(
             snapshot = snapshot,
+            onOpenCodex = {
+                if (engine.currentPhase == SurvivalPhase.Running) {
+                    engine.setPaused(true)
+                    codexPausedGame = true
+                    snapshot = engine.snapshot()
+                } else {
+                    codexPausedGame = false
+                }
+                codexOpen = true
+            },
             onPause = {
                 engine.setPaused(true)
                 snapshot = engine.snapshot()
@@ -152,10 +170,16 @@ fun SurvivalScreen(
                 .fillMaxWidth(),
         )
 
-        // 3. Bottom HUD (HP + weapons/passives on left; Potion + Active Skill on right)
+        // 3. Bottom HUD (compact build tray on left; Potion + Active Skill on right, lifted above nav bar)
         if (snapshot.phase == SurvivalPhase.Running) {
             SurvivalBottomHud(
                 snapshot = snapshot,
+                onOpenCodex = {
+                    engine.setPaused(true)
+                    codexPausedGame = true
+                    snapshot = engine.snapshot()
+                    codexOpen = true
+                },
                 onTriggerSkill = {
                     val ev = engine.triggerActiveSkill()
                     if (ev != null) {
@@ -173,40 +197,64 @@ fun SurvivalScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(VaiwuSpacing.medium),
+                    .padding(
+                        start = VaiwuSpacing.medium,
+                        end = VaiwuSpacing.medium,
+                        top = VaiwuSpacing.small,
+                        bottom = VaiwuSpacing.large,
+                    ),
             )
         }
 
-        // 4. Overlays: LevelUp, Paused, Victory / Defeat
-        when (snapshot.phase) {
-            SurvivalPhase.LevelUp -> LevelUpOverlay(
-                runLevel = snapshot.runLevel,
-                options = snapshot.pendingUpgrades,
-                onSelect = { idx ->
-                    if (engine.chooseUpgrade(idx)) {
+        // 4. Overlays: Skills Codex, LevelUp, Paused, Victory / Defeat
+        if (codexOpen) {
+            SkillsCodexOverlay(
+                snapshot = snapshot,
+                onClose = {
+                    codexOpen = false
+                    if (codexPausedGame) {
+                        codexPausedGame = false
+                        engine.setPaused(false)
                         snapshot = engine.snapshot()
                     }
                 },
             )
-            SurvivalPhase.Paused -> PauseOverlay(
-                snapshot = snapshot,
-                onResume = {
-                    engine.setPaused(false)
-                    snapshot = engine.snapshot()
-                },
-                onExit = onExit,
-            )
-            SurvivalPhase.Victory,
-            SurvivalPhase.Defeat,
-            -> {
-                val res = snapshot.result ?: engine.buildResult()
-                ResultOverlay(
-                    result = res,
-                    onPlayAgain = onPlayAgain,
+        } else {
+            when (snapshot.phase) {
+                SurvivalPhase.LevelUp -> LevelUpOverlay(
+                    snapshot = snapshot,
+                    runLevel = snapshot.runLevel,
+                    options = snapshot.pendingUpgrades,
+                    onSelect = { idx ->
+                        if (engine.chooseUpgrade(idx)) {
+                            snapshot = engine.snapshot()
+                        }
+                    },
+                )
+                SurvivalPhase.Paused -> PauseOverlay(
+                    snapshot = snapshot,
+                    onResume = {
+                        engine.setPaused(false)
+                        snapshot = engine.snapshot()
+                    },
+                    onOpenCodex = {
+                        codexPausedGame = false
+                        codexOpen = true
+                    },
                     onExit = onExit,
                 )
+                SurvivalPhase.Victory,
+                SurvivalPhase.Defeat,
+                -> {
+                    val res = snapshot.result ?: engine.buildResult()
+                    ResultOverlay(
+                        result = res,
+                        onPlayAgain = onPlayAgain,
+                        onExit = onExit,
+                    )
+                }
+                SurvivalPhase.Running -> Unit
             }
-            SurvivalPhase.Running -> Unit
         }
     }
 }
@@ -214,22 +262,55 @@ fun SurvivalScreen(
 @Composable
 private fun SurvivalTopHud(
     snapshot: SurvivalSnapshot,
+    onOpenCodex: () -> Unit,
     onPause: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val xpFrac = (snapshot.runXp.toFloat() / max(1, snapshot.runXpNext)).coerceIn(0f, 1f)
+    val hpFrac = (snapshot.hp.toFloat() / max(1, snapshot.maxHp)).coerceIn(0f, 1f)
     Column(modifier = modifier) {
+        // 1. XP bar at very top
         LinearProgressIndicator(
             progress = { xpFrac },
             modifier = Modifier.fillMaxWidth().height(6.dp),
             color = Color(Palette.Info),
             trackColor = Color(Palette.Surface),
         )
+        // 2. HP bar directly under XP bar (moved up from bottom-left so it never fights the joystick)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(Palette.Background).copy(alpha = 0.80f))
+                .padding(horizontal = VaiwuSpacing.medium, vertical = 3.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
+            ) {
+                Text(
+                    text = stringResource(R.string.survival_hud_hp, snapshot.hp, snapshot.maxHp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (hpFrac < 0.30f) Color(Palette.Danger) else Color(Palette.Secondary),
+                )
+                LinearProgressIndicator(
+                    progress = { hpFrac },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = if (hpFrac < 0.30f) Color(Palette.Danger) else Color(Palette.Secondary),
+                    trackColor = Color(Palette.Surface),
+                )
+            }
+        }
+        // 3. Level, timer, kills/coins, Skills Codex button, Pause button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(Palette.Background).copy(alpha = 0.72f))
-                .padding(horizontal = VaiwuSpacing.medium, vertical = VaiwuSpacing.small),
+                .padding(horizontal = VaiwuSpacing.medium, vertical = VaiwuSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -247,7 +328,7 @@ private fun SurvivalTopHud(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
+                horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.xs),
             ) {
                 Text(
                     text = stringResource(R.string.survival_hud_kills, snapshot.kills),
@@ -261,17 +342,37 @@ private fun SurvivalTopHud(
                 )
                 Surface(
                     shape = RoundedCornerShape(VaiwuRadius.chip),
+                    color = Color(Palette.PrimaryContainer),
+                    border = BorderStroke(1.dp, Color(Palette.Primary).copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = VaiwuSizes.minTouchTarget, minHeight = 36.dp)
+                        .clickable(onClick = onOpenCodex),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        Text(
+                            text = stringResource(R.string.survival_skills_button),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(Palette.TextPrimary),
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(VaiwuRadius.chip),
                     color = Color(Palette.SurfaceElevated),
                     border = BorderStroke(1.dp, Color(Palette.Outline)),
-                    modifier = Modifier.clickable(onClick = onPause),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = VaiwuSizes.minTouchTarget, minHeight = 36.dp)
+                        .clickable(onClick = onPause),
                 ) {
-                    Text(
-                        text = stringResource(R.string.survival_pause_short),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(Palette.TextPrimary),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text(
+                            text = stringResource(R.string.survival_pause_short),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(Palette.TextPrimary),
+                        )
+                    }
                 }
             }
         }
@@ -305,6 +406,7 @@ private fun SurvivalTopHud(
 @Composable
 private fun SurvivalBottomHud(
     snapshot: SurvivalSnapshot,
+    onOpenCodex: () -> Unit,
     onTriggerSkill: () -> Unit,
     onUsePotion: () -> Unit,
     modifier: Modifier = Modifier,
@@ -314,38 +416,30 @@ private fun SurvivalBottomHud(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Left: HP + compact build summary
+        // Left: compact tappable build tray (weapons + passive dots; tap opens Skills Codex)
         Surface(
             shape = RoundedCornerShape(VaiwuRadius.card),
-            color = Color(Palette.Surface).copy(alpha = 0.84f),
+            color = Color(Palette.Surface).copy(alpha = 0.86f),
             border = BorderStroke(1.dp, Color(Palette.OutlineMuted)),
-            modifier = Modifier.width(176.dp),
+            modifier = Modifier.clickable(onClick = onOpenCodex),
         ) {
             Column(
                 modifier = Modifier.padding(VaiwuSpacing.small),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val hpFrac = (snapshot.hp.toFloat() / max(1, snapshot.maxHp)).coerceIn(0f, 1f)
-                Text(
-                    text = stringResource(R.string.survival_hud_hp, snapshot.hp, snapshot.maxHp),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (hpFrac < 0.30f) Color(Palette.Danger) else Color(Palette.TextPrimary),
-                )
-                LinearProgressIndicator(
-                    progress = { hpFrac },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                    color = if (hpFrac < 0.30f) Color(Palette.Danger) else Color(Palette.Secondary),
-                    trackColor = Color(Palette.Background),
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (slot in snapshot.weapons) {
+                        val borderColor = if (slot.evolved) {
+                            Color(Palette.Accent)
+                        } else {
+                            Color(elementColorArgb(slot.kind.element))
+                        }
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(34.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Color(elementColorArgb(slot.kind.element)).copy(alpha = 0.25f))
-                                .border(1.5.dp, Color(elementColorArgb(slot.kind.element)), RoundedCornerShape(6.dp)),
+                                .background(borderColor.copy(alpha = 0.25f))
+                                .border(if (slot.evolved) 2.dp else 1.5.dp, borderColor, RoundedCornerShape(6.dp)),
                         ) {
                             Image(
                                 painter = painterResource(weaponIconRes(slot.kind)),
@@ -354,15 +448,45 @@ private fun SurvivalBottomHud(
                                 modifier = Modifier.fillMaxSize(),
                             )
                             Text(
-                                text = "${slot.level}",
+                                text = if (slot.evolved) "★" else "${slot.level}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(Palette.TextPrimary),
+                                color = if (slot.evolved) Color(Palette.Accent) else Color(Palette.TextPrimary),
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .background(Color(Palette.Background).copy(alpha = 0.78f), RoundedCornerShape(topStart = 4.dp))
+                                    .background(Color(Palette.Background).copy(alpha = 0.82f), RoundedCornerShape(topStart = 4.dp))
                                     .padding(horizontal = 3.dp),
                             )
+                        }
+                    }
+                }
+                if (snapshot.passives.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (p in snapshot.passives) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color(Palette.Secondary).copy(alpha = 0.20f))
+                                    .border(1.dp, Color(Palette.Secondary).copy(alpha = 0.7f), RoundedCornerShape(5.dp)),
+                            ) {
+                                Image(
+                                    painter = painterResource(passiveIconRes(p.kind)),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                Text(
+                                    text = "${p.level}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(Palette.TextPrimary),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .background(Color(Palette.Background).copy(alpha = 0.80f), RoundedCornerShape(topStart = 3.dp))
+                                        .padding(horizontal = 2.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -453,6 +577,7 @@ private fun SurvivalBottomHud(
 
 @Composable
 private fun LevelUpOverlay(
+    snapshot: SurvivalSnapshot,
     runLevel: Int,
     options: List<SurvivalUpgradeOption>,
     onSelect: (Int) -> Unit,
@@ -478,7 +603,9 @@ private fun LevelUpOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
         ) {
@@ -498,14 +625,50 @@ private fun LevelUpOverlay(
                 val accentColor = when (option) {
                     is SurvivalUpgradeOption.Weapon -> Color(elementColorArgb(option.kind.element))
                     is SurvivalUpgradeOption.Passive -> Color(Palette.Secondary)
+                    is SurvivalUpgradeOption.Evolution -> Color(Palette.Accent)
+                }
+                val isEvo = option is SurvivalUpgradeOption.Evolution
+                val comboHint: String? = when (option) {
+                    is SurvivalUpgradeOption.Weapon -> {
+                        val evo = SurvivalCatalog.evolutionForWeapon(option.kind)
+                        val hasPassive = snapshot.passives.any { it.kind == evo.passive }
+                        val passiveName = stringResource(passiveTitleRes(evo.passive))
+                        if (hasPassive && option.nextLevel >= SurvivalCatalog.MAX_UPGRADE_LEVEL) {
+                            stringResource(R.string.survival_combo_ready_hint, stringResource(evolutionTitleRes(evo)))
+                        } else {
+                            stringResource(R.string.survival_combo_pair_hint, passiveName)
+                        }
+                    }
+                    is SurvivalUpgradeOption.Passive -> {
+                        val matching = SurvivalCatalog.evolutionsForPassive(option.kind)
+                            .firstOrNull { evo -> snapshot.weapons.any { it.kind == evo.weapon && !it.evolved } }
+                            ?: SurvivalCatalog.evolutionsForPassive(option.kind).firstOrNull()
+                        matching?.let { evo ->
+                            val weaponSlot = snapshot.weapons.firstOrNull { it.kind == evo.weapon }
+                            if (weaponSlot != null && weaponSlot.level >= SurvivalCatalog.MAX_UPGRADE_LEVEL && !weaponSlot.evolved) {
+                                stringResource(R.string.survival_combo_ready_hint, stringResource(evolutionTitleRes(evo)))
+                            } else {
+                                stringResource(R.string.survival_combo_pair_hint, stringResource(weaponTitleRes(evo.weapon)))
+                            }
+                        }
+                    }
+                    is SurvivalUpgradeOption.Evolution -> {
+                        stringResource(
+                            R.string.survival_codex_recipe,
+                            stringResource(weaponTitleRes(option.kind.weapon)),
+                            stringResource(passiveTitleRes(option.kind.passive)),
+                        )
+                    }
                 }
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = inputEnabled) { onSelect(idx) },
                     shape = RoundedCornerShape(VaiwuRadius.card),
-                    colors = CardDefaults.cardColors(containerColor = Color(Palette.SurfaceElevated)),
-                    border = BorderStroke(1.5.dp, accentColor),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isEvo) Color(Palette.PrimaryContainer) else Color(Palette.SurfaceElevated),
+                    ),
+                    border = BorderStroke(if (isEvo) 2.dp else 1.5.dp, accentColor),
                 ) {
                     Row(
                         modifier = Modifier.padding(VaiwuSpacing.medium),
@@ -519,7 +682,7 @@ private fun LevelUpOverlay(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, accentColor.copy(alpha = 0.7f), RoundedCornerShape(10.dp)),
+                                .border(1.5.dp, accentColor.copy(alpha = 0.85f), RoundedCornerShape(10.dp)),
                         )
                         Column(
                             modifier = Modifier.weight(1f),
@@ -534,17 +697,17 @@ private fun LevelUpOverlay(
                                     text = stringResource(upgradeTitleRes(option)),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(Palette.TextPrimary),
+                                    color = if (isEvo) Color(Palette.Accent) else Color(Palette.TextPrimary),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Spacer(Modifier.width(VaiwuSpacing.small))
                                 Text(
-                                    text = if (option.isNew) {
-                                        stringResource(R.string.survival_upgrade_new)
-                                    } else {
-                                        stringResource(R.string.survival_upgrade_level, option.nextLevel)
+                                    text = when {
+                                        isEvo -> stringResource(R.string.survival_upgrade_evolution)
+                                        option.isNew -> stringResource(R.string.survival_upgrade_new)
+                                        else -> stringResource(R.string.survival_upgrade_level, option.nextLevel)
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
@@ -556,6 +719,14 @@ private fun LevelUpOverlay(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(Palette.TextSecondary),
                             )
+                            if (comboHint != null) {
+                                Text(
+                                    text = comboHint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(Palette.Accent),
+                                )
+                            }
                         }
                     }
                 }
@@ -565,9 +736,337 @@ private fun LevelUpOverlay(
 }
 
 @Composable
+private fun SkillsCodexOverlay(
+    snapshot: SurvivalSnapshot,
+    onClose: () -> Unit,
+) {
+    var selectedTab by remember { mutableStateOf(0) }
+    val ownedWeapons = remember(snapshot.weapons) { snapshot.weapons.associateBy { it.kind } }
+    val ownedPassives = remember(snapshot.passives) { snapshot.passives.associateBy { it.kind } }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(Palette.Background).copy(alpha = 0.92f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            )
+            .padding(VaiwuSpacing.screenPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Card(
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(VaiwuRadius.card),
+            colors = CardDefaults.cardColors(containerColor = Color(Palette.Surface)),
+            border = BorderStroke(1.dp, Color(Palette.Outline)),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(VaiwuSpacing.medium),
+                verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
+            ) {
+                Text(
+                    text = stringResource(R.string.survival_codex_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(Palette.TextPrimary),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
+                ) {
+                    FilterChip(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        label = { Text(stringResource(R.string.survival_codex_tab_build)) },
+                    )
+                    FilterChip(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        label = { Text(stringResource(R.string.survival_codex_tab_all)) },
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
+                ) {
+                    if (selectedTab == 0) {
+                        // Active hero skill
+                        Text(
+                            text = stringResource(R.string.survival_codex_active_skill),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(Palette.Primary),
+                        )
+                        CodexSkillRow(
+                            iconRes = activeSkillIconRes(snapshot.activeSkill),
+                            title = stringResource(activeSkillTitleRes(snapshot.activeSkill)),
+                            description = "",
+                            badge = "${snapshot.skillCooldownTotal.toInt()}s",
+                            accentColor = Color(elementColorArgb(snapshot.activeSkill.element)),
+                            progress = 1f,
+                        )
+
+                        // Owned weapons
+                        Text(
+                            text = stringResource(
+                                R.string.survival_codex_weapons_header,
+                                snapshot.weapons.size,
+                                SurvivalCatalog.MAX_WEAPON_SLOTS,
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(Palette.TextPrimary),
+                        )
+                        for (slot in snapshot.weapons) {
+                            val evo = SurvivalCatalog.evolutionForWeapon(slot.kind)
+                            val accent = if (slot.evolved) Color(Palette.Accent) else Color(elementColorArgb(slot.kind.element))
+                            CodexSkillRow(
+                                iconRes = weaponIconRes(slot.kind),
+                                title = if (slot.evolved) {
+                                    stringResource(evolutionTitleRes(evo))
+                                } else {
+                                    stringResource(weaponTitleRes(slot.kind))
+                                },
+                                description = if (slot.evolved) {
+                                    stringResource(evolutionDescRes(evo))
+                                } else {
+                                    stringResource(R.string.survival_combo_pair_hint, stringResource(passiveTitleRes(evo.passive)))
+                                },
+                                badge = if (slot.evolved) {
+                                    stringResource(R.string.survival_upgrade_evolution)
+                                } else {
+                                    stringResource(R.string.survival_codex_level_badge, slot.level, SurvivalCatalog.MAX_UPGRADE_LEVEL)
+                                },
+                                accentColor = accent,
+                                progress = (slot.level.toFloat() / SurvivalCatalog.MAX_UPGRADE_LEVEL).coerceIn(0f, 1f),
+                            )
+                        }
+
+                        // Owned passives
+                        Text(
+                            text = stringResource(
+                                R.string.survival_codex_passives_header,
+                                snapshot.passives.size,
+                                SurvivalCatalog.MAX_PASSIVE_SLOTS,
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(Palette.TextPrimary),
+                        )
+                        if (snapshot.passives.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.survival_codex_empty_passives),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(Palette.TextSecondary),
+                            )
+                        } else {
+                            for (p in snapshot.passives) {
+                                CodexSkillRow(
+                                    iconRes = passiveIconRes(p.kind),
+                                    title = stringResource(passiveTitleRes(p.kind)),
+                                    description = stringResource(passiveDescRes(p.kind)),
+                                    badge = stringResource(R.string.survival_codex_level_badge, p.level, SurvivalCatalog.MAX_UPGRADE_LEVEL),
+                                    accentColor = Color(Palette.Secondary),
+                                    progress = (p.level.toFloat() / SurvivalCatalog.MAX_UPGRADE_LEVEL).coerceIn(0f, 1f),
+                                )
+                            }
+                        }
+                    } else {
+                        // All Evolutions & recipes
+                        Text(
+                            text = stringResource(
+                                R.string.survival_codex_evolutions_header,
+                                snapshot.activeEvolutions.size,
+                                SurvivalEvolutionKind.entries.size,
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(Palette.Accent),
+                        )
+                        for (evo in SurvivalEvolutionKind.entries) {
+                            val wSlot = ownedWeapons[evo.weapon]
+                            val pSlot = ownedPassives[evo.passive]
+                            val unlocked = wSlot?.evolved == true
+                            val ready = wSlot != null && wSlot.level >= SurvivalCatalog.MAX_UPGRADE_LEVEL && pSlot != null && !unlocked
+                            CodexSkillRow(
+                                iconRes = weaponIconRes(evo.weapon),
+                                title = stringResource(evolutionTitleRes(evo)),
+                                description = stringResource(
+                                    R.string.survival_codex_recipe,
+                                    stringResource(weaponTitleRes(evo.weapon)),
+                                    stringResource(passiveTitleRes(evo.passive)),
+                                ) + " — " + stringResource(evolutionDescRes(evo)),
+                                badge = when {
+                                    unlocked -> stringResource(R.string.survival_upgrade_evolution)
+                                    ready -> "★"
+                                    else -> "${wSlot?.level ?: 0}/5"
+                                },
+                                accentColor = if (unlocked || ready) Color(Palette.Accent) else Color(Palette.Outline),
+                                progress = when {
+                                    unlocked -> 1f
+                                    wSlot == null && pSlot == null -> 0f
+                                    else -> ((wSlot?.level ?: 0) + if (pSlot != null) 1 else 0) / 6f
+                                },
+                            )
+                        }
+
+                        // All Weapons
+                        Text(
+                            text = stringResource(
+                                R.string.survival_codex_weapons_header,
+                                snapshot.weapons.size,
+                                SurvivalWeaponKind.entries.size,
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(Palette.TextPrimary),
+                        )
+                        for (kind in SurvivalWeaponKind.entries) {
+                            val slot = ownedWeapons[kind]
+                            CodexSkillRow(
+                                iconRes = weaponIconRes(kind),
+                                title = stringResource(weaponTitleRes(kind)),
+                                description = stringResource(weaponDescRes(kind)),
+                                badge = when {
+                                    slot == null -> stringResource(R.string.survival_codex_not_owned)
+                                    slot.evolved -> stringResource(R.string.survival_upgrade_evolution)
+                                    else -> stringResource(R.string.survival_codex_level_badge, slot.level, SurvivalCatalog.MAX_UPGRADE_LEVEL)
+                                },
+                                accentColor = if (slot != null) Color(elementColorArgb(kind.element)) else Color(Palette.OutlineMuted),
+                                progress = if (slot == null) 0f else (slot.level.toFloat() / SurvivalCatalog.MAX_UPGRADE_LEVEL).coerceIn(0f, 1f),
+                            )
+                        }
+
+                        // All Passives
+                        Text(
+                            text = stringResource(
+                                R.string.survival_codex_passives_header,
+                                snapshot.passives.size,
+                                SurvivalPassiveKind.entries.size,
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(Palette.TextPrimary),
+                        )
+                        for (kind in SurvivalPassiveKind.entries) {
+                            val slot = ownedPassives[kind]
+                            CodexSkillRow(
+                                iconRes = passiveIconRes(kind),
+                                title = stringResource(passiveTitleRes(kind)),
+                                description = stringResource(passiveDescRes(kind)),
+                                badge = if (slot == null) {
+                                    stringResource(R.string.survival_codex_not_owned)
+                                } else {
+                                    stringResource(R.string.survival_codex_level_badge, slot.level, SurvivalCatalog.MAX_UPGRADE_LEVEL)
+                                },
+                                accentColor = if (slot != null) Color(Palette.Secondary) else Color(Palette.OutlineMuted),
+                                progress = if (slot == null) 0f else (slot.level.toFloat() / SurvivalCatalog.MAX_UPGRADE_LEVEL).coerceIn(0f, 1f),
+                            )
+                        }
+                    }
+                }
+
+                VaiwuPrimaryButton(
+                    text = stringResource(R.string.survival_codex_close),
+                    onClick = onClose,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CodexSkillRow(
+    iconRes: Int,
+    title: String,
+    description: String,
+    badge: String,
+    accentColor: Color,
+    progress: Float,
+) {
+    Surface(
+        shape = RoundedCornerShape(VaiwuRadius.field),
+        color = Color(Palette.SurfaceElevated),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.65f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(VaiwuSpacing.small),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
+        ) {
+            Image(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, accentColor, RoundedCornerShape(8.dp)),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(Palette.TextPrimary),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(VaiwuSpacing.xs))
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                    )
+                }
+                if (description.isNotBlank()) {
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(Palette.TextSecondary),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = accentColor,
+                    trackColor = Color(Palette.Background),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PauseOverlay(
     snapshot: SurvivalSnapshot,
     onResume: () -> Unit,
+    onOpenCodex: () -> Unit,
     onExit: () -> Unit,
 ) {
     Box(
@@ -608,6 +1107,11 @@ private fun PauseOverlay(
                 VaiwuPrimaryButton(
                     text = stringResource(R.string.survival_resume),
                     onClick = onResume,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                VaiwuSecondaryButton(
+                    text = stringResource(R.string.survival_codex_title),
+                    onClick = onOpenCodex,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 VaiwuSecondaryButton(
@@ -701,44 +1205,85 @@ private fun formatTimer(elapsedSec: Float): String {
     return "%02d:%02d".format(min, sec)
 }
 
+private fun weaponTitleRes(kind: SurvivalWeaponKind): Int = when (kind) {
+    SurvivalWeaponKind.EnergyPulse -> R.string.survival_w_pulse
+    SurvivalWeaponKind.BladeSlash -> R.string.survival_w_blade
+    SurvivalWeaponKind.MagicBolt -> R.string.survival_w_bolt
+    SurvivalWeaponKind.OrbitalSpheres -> R.string.survival_w_orbitals
+    SurvivalWeaponKind.WindDaggers -> R.string.survival_w_daggers
+    SurvivalWeaponKind.LightningStrike -> R.string.survival_w_lightning
+    SurvivalWeaponKind.FireAura -> R.string.survival_w_aura
+}
+
+private fun weaponDescRes(kind: SurvivalWeaponKind): Int = when (kind) {
+    SurvivalWeaponKind.EnergyPulse -> R.string.survival_w_pulse_desc
+    SurvivalWeaponKind.BladeSlash -> R.string.survival_w_blade_desc
+    SurvivalWeaponKind.MagicBolt -> R.string.survival_w_bolt_desc
+    SurvivalWeaponKind.OrbitalSpheres -> R.string.survival_w_orbitals_desc
+    SurvivalWeaponKind.WindDaggers -> R.string.survival_w_daggers_desc
+    SurvivalWeaponKind.LightningStrike -> R.string.survival_w_lightning_desc
+    SurvivalWeaponKind.FireAura -> R.string.survival_w_aura_desc
+}
+
+private fun passiveTitleRes(kind: SurvivalPassiveKind): Int = when (kind) {
+    SurvivalPassiveKind.SwiftBoots -> R.string.survival_p_boots
+    SurvivalPassiveKind.SoulMagnet -> R.string.survival_p_magnet
+    SurvivalPassiveKind.Haste -> R.string.survival_p_haste
+    SurvivalPassiveKind.VitalHeart -> R.string.survival_p_heart
+    SurvivalPassiveKind.ElementalPower -> R.string.survival_p_power
+    SurvivalPassiveKind.Multishot -> R.string.survival_p_multishot
+}
+
+private fun passiveDescRes(kind: SurvivalPassiveKind): Int = when (kind) {
+    SurvivalPassiveKind.SwiftBoots -> R.string.survival_p_boots_desc
+    SurvivalPassiveKind.SoulMagnet -> R.string.survival_p_magnet_desc
+    SurvivalPassiveKind.Haste -> R.string.survival_p_haste_desc
+    SurvivalPassiveKind.VitalHeart -> R.string.survival_p_heart_desc
+    SurvivalPassiveKind.ElementalPower -> R.string.survival_p_power_desc
+    SurvivalPassiveKind.Multishot -> R.string.survival_p_multishot_desc
+}
+
+private fun evolutionTitleRes(kind: SurvivalEvolutionKind): Int = when (kind) {
+    SurvivalEvolutionKind.AstralResonance -> R.string.survival_evo_astral
+    SurvivalEvolutionKind.CrimsonVortex -> R.string.survival_evo_vortex
+    SurvivalEvolutionKind.StarBarrage -> R.string.survival_evo_barrage
+    SurvivalEvolutionKind.EclipseRing -> R.string.survival_evo_eclipse
+    SurvivalEvolutionKind.TempestBlades -> R.string.survival_evo_tempest
+    SurvivalEvolutionKind.StormChain -> R.string.survival_evo_storm
+    SurvivalEvolutionKind.InfernoShield -> R.string.survival_evo_inferno
+}
+
+private fun evolutionDescRes(kind: SurvivalEvolutionKind): Int = when (kind) {
+    SurvivalEvolutionKind.AstralResonance -> R.string.survival_evo_astral_desc
+    SurvivalEvolutionKind.CrimsonVortex -> R.string.survival_evo_vortex_desc
+    SurvivalEvolutionKind.StarBarrage -> R.string.survival_evo_barrage_desc
+    SurvivalEvolutionKind.EclipseRing -> R.string.survival_evo_eclipse_desc
+    SurvivalEvolutionKind.TempestBlades -> R.string.survival_evo_tempest_desc
+    SurvivalEvolutionKind.StormChain -> R.string.survival_evo_storm_desc
+    SurvivalEvolutionKind.InfernoShield -> R.string.survival_evo_inferno_desc
+}
+
+private fun activeSkillTitleRes(skill: HeroActiveSkillKind): Int = when (skill) {
+    HeroActiveSkillKind.AoiIceWave -> R.string.survival_active_aoi
+    HeroActiveSkillKind.HinaWindGust -> R.string.survival_active_hina
+    HeroActiveSkillKind.RinFlameBurst -> R.string.survival_active_rin
+    HeroActiveSkillKind.YukiDrain -> R.string.survival_active_yuki
+    HeroActiveSkillKind.AkaneSmokeVeil -> R.string.survival_active_akane
+    HeroActiveSkillKind.UniHealLight -> R.string.survival_active_uni
+    HeroActiveSkillKind.KolobokEarthTremor -> R.string.survival_active_kolobok
+    HeroActiveSkillKind.VesperShadowStep -> R.string.survival_active_vesper
+}
+
 private fun upgradeTitleRes(option: SurvivalUpgradeOption): Int = when (option) {
-    is SurvivalUpgradeOption.Weapon -> when (option.kind) {
-        SurvivalWeaponKind.EnergyPulse -> R.string.survival_w_pulse
-        SurvivalWeaponKind.BladeSlash -> R.string.survival_w_blade
-        SurvivalWeaponKind.MagicBolt -> R.string.survival_w_bolt
-        SurvivalWeaponKind.OrbitalSpheres -> R.string.survival_w_orbitals
-        SurvivalWeaponKind.WindDaggers -> R.string.survival_w_daggers
-        SurvivalWeaponKind.LightningStrike -> R.string.survival_w_lightning
-        SurvivalWeaponKind.FireAura -> R.string.survival_w_aura
-    }
-    is SurvivalUpgradeOption.Passive -> when (option.kind) {
-        SurvivalPassiveKind.SwiftBoots -> R.string.survival_p_boots
-        SurvivalPassiveKind.SoulMagnet -> R.string.survival_p_magnet
-        SurvivalPassiveKind.Haste -> R.string.survival_p_haste
-        SurvivalPassiveKind.VitalHeart -> R.string.survival_p_heart
-        SurvivalPassiveKind.ElementalPower -> R.string.survival_p_power
-        SurvivalPassiveKind.Multishot -> R.string.survival_p_multishot
-    }
+    is SurvivalUpgradeOption.Weapon -> weaponTitleRes(option.kind)
+    is SurvivalUpgradeOption.Passive -> passiveTitleRes(option.kind)
+    is SurvivalUpgradeOption.Evolution -> evolutionTitleRes(option.kind)
 }
 
 private fun upgradeDescRes(option: SurvivalUpgradeOption): Int = when (option) {
-    is SurvivalUpgradeOption.Weapon -> when (option.kind) {
-        SurvivalWeaponKind.EnergyPulse -> R.string.survival_w_pulse_desc
-        SurvivalWeaponKind.BladeSlash -> R.string.survival_w_blade_desc
-        SurvivalWeaponKind.MagicBolt -> R.string.survival_w_bolt_desc
-        SurvivalWeaponKind.OrbitalSpheres -> R.string.survival_w_orbitals_desc
-        SurvivalWeaponKind.WindDaggers -> R.string.survival_w_daggers_desc
-        SurvivalWeaponKind.LightningStrike -> R.string.survival_w_lightning_desc
-        SurvivalWeaponKind.FireAura -> R.string.survival_w_aura_desc
-    }
-    is SurvivalUpgradeOption.Passive -> when (option.kind) {
-        SurvivalPassiveKind.SwiftBoots -> R.string.survival_p_boots_desc
-        SurvivalPassiveKind.SoulMagnet -> R.string.survival_p_magnet_desc
-        SurvivalPassiveKind.Haste -> R.string.survival_p_haste_desc
-        SurvivalPassiveKind.VitalHeart -> R.string.survival_p_heart_desc
-        SurvivalPassiveKind.ElementalPower -> R.string.survival_p_power_desc
-        SurvivalPassiveKind.Multishot -> R.string.survival_p_multishot_desc
-    }
+    is SurvivalUpgradeOption.Weapon -> weaponDescRes(option.kind)
+    is SurvivalUpgradeOption.Passive -> passiveDescRes(option.kind)
+    is SurvivalUpgradeOption.Evolution -> evolutionDescRes(option.kind)
 }
 
 private fun weaponIconRes(kind: SurvivalWeaponKind): Int = when (kind) {
@@ -751,16 +1296,19 @@ private fun weaponIconRes(kind: SurvivalWeaponKind): Int = when (kind) {
     SurvivalWeaponKind.FireAura -> R.drawable.survival_icon_w_aura
 }
 
+private fun passiveIconRes(kind: SurvivalPassiveKind): Int = when (kind) {
+    SurvivalPassiveKind.SwiftBoots -> R.drawable.survival_icon_p_boots
+    SurvivalPassiveKind.SoulMagnet -> R.drawable.survival_icon_p_magnet
+    SurvivalPassiveKind.Haste -> R.drawable.survival_icon_p_haste
+    SurvivalPassiveKind.VitalHeart -> R.drawable.survival_icon_p_heart
+    SurvivalPassiveKind.ElementalPower -> R.drawable.survival_icon_p_power
+    SurvivalPassiveKind.Multishot -> R.drawable.survival_icon_p_multishot
+}
+
 private fun upgradeIconRes(option: SurvivalUpgradeOption): Int = when (option) {
     is SurvivalUpgradeOption.Weapon -> weaponIconRes(option.kind)
-    is SurvivalUpgradeOption.Passive -> when (option.kind) {
-        SurvivalPassiveKind.SwiftBoots -> R.drawable.survival_icon_p_boots
-        SurvivalPassiveKind.SoulMagnet -> R.drawable.survival_icon_p_magnet
-        SurvivalPassiveKind.Haste -> R.drawable.survival_icon_p_haste
-        SurvivalPassiveKind.VitalHeart -> R.drawable.survival_icon_p_heart
-        SurvivalPassiveKind.ElementalPower -> R.drawable.survival_icon_p_power
-        SurvivalPassiveKind.Multishot -> R.drawable.survival_icon_p_multishot
-    }
+    is SurvivalUpgradeOption.Passive -> passiveIconRes(option.kind)
+    is SurvivalUpgradeOption.Evolution -> weaponIconRes(option.kind.weapon)
 }
 
 private fun activeSkillIconRes(skill: HeroActiveSkillKind): Int = when (skill) {

@@ -21,9 +21,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,8 +48,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import su.neit.vaiwu.Emotion
+import su.neit.vaiwu.LocalReducedMotion
 import su.neit.vaiwu.Palette
 import su.neit.vaiwu.R
 import su.neit.vaiwu.VaiwuRadius
@@ -55,6 +59,7 @@ import su.neit.vaiwu.characterIds
 import su.neit.vaiwu.emotionIds
 import su.neit.vaiwu.loadAssetBitmap
 import su.neit.vaiwu.monsterAsset
+import su.neit.vaiwu.resolveSpriteFrames
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -127,14 +132,33 @@ fun BattlefieldCanvas(
     val myTurn = shown.isPlayerTurn && !playback.busy
     val player = shown.player
 
-    // Preload all needed combatant, cover, and arena backdrop sprites via SpriteBitmapCache.
+    // Preload all needed combatant (including multi-frame sequences), cover, and arena backdrop sprites.
     val bitmaps = remember { mutableStateMapOf<String, Bitmap>() }
-    val assetNames = remember(shown.combatants, grid.covers, grid.theme) {
+    val availableAssets = remember {
+        runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
+    }
+    val framesByBase = remember(shown.combatants, availableAssets) {
+        shown.combatants.associate { c ->
+            val asset = combatantAssetName(c)
+            val base = asset.removeSuffix(".png")
+            asset to resolveSpriteFrames(base, availableAssets).ifEmpty { listOf(asset) }
+        }
+    }
+    val assetNames = remember(shown.combatants, grid.covers, grid.theme, framesByBase) {
         buildList {
-            shown.combatants.forEach { add(combatantAssetName(it)) }
+            framesByBase.values.forEach { addAll(it) }
             grid.covers.forEach { add(coverAssetName(it.kind)) }
             arenaBackdropAssetName(grid.theme)?.let { add(it) }
         }.distinct()
+    }
+    val reducedMotion = LocalReducedMotion.current
+    var animTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) return@LaunchedEffect
+        while (true) {
+            delay(220L)
+            animTick = (animTick + 1) % 10_000
+        }
     }
     LaunchedEffect(assetNames) {
         for (name in assetNames) {
@@ -378,12 +402,20 @@ fun BattlefieldCanvas(
                 val isSelected = c.id == selectedTargetId && c.isAlive
                 val isActiveTurn = c.id == shown.activeCombatant.id && shown.winner == null
                 val covered = c.side == Side.Enemy && c.isAlive && TacticalCombat.isCovered(grid, player, c)
+                val baseAsset = combatantAssetName(c)
+                val frames = framesByBase[baseAsset].orEmpty()
+                val frameAsset = if (c.isAlive && c.stunned == 0 && frames.size > 1) {
+                    val phaseOffset = (c.id.hashCode() and 0x7FFFFFFF) % frames.size
+                    frames[(animTick + phaseOffset) % frames.size]
+                } else {
+                    baseAsset
+                }
                 drawCombatant(
                     combatant = c,
                     center = center,
                     cellW = cellW,
                     cellH = cellH,
-                    bitmap = bitmaps[combatantAssetName(c)],
+                    bitmap = bitmaps[frameAsset] ?: bitmaps[baseAsset],
                     isSelected = isSelected,
                     isActive = isActiveTurn,
                     covered = covered,

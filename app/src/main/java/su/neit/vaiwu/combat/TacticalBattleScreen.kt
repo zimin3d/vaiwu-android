@@ -367,7 +367,12 @@ fun TacticalBattleScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = VaiwuSpacing.medium, vertical = VaiwuSpacing.small),
+                                .padding(
+                                    start = VaiwuSpacing.medium,
+                                    end = VaiwuSpacing.medium,
+                                    top = VaiwuSpacing.small,
+                                    bottom = VaiwuSpacing.large,
+                                ),
                         ) {
                             if (session.isOver && !playback.busy) {
                                 BattleResultCard(session = session, onNextRoom = onNextRoom, onExit = onExit)

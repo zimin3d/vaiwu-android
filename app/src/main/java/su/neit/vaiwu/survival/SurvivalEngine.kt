@@ -150,6 +150,8 @@ class SurvivalEngine(
     private val passives = mutableListOf<SurvivalPassiveSlot>()
     private var pendingUpgrades: List<SurvivalUpgradeOption> = emptyList()
     private var orbitalAngleRad: Float = 0f
+    private var evolutionsUnlocked: Int = 0
+    private var infernoHealTick: Int = 0
 
     // Wave milestones
     private var spawnTimer: Float = 0.4f
@@ -329,6 +331,19 @@ class SurvivalEngine(
                     hp = (hp + bonus).coerceAtMost(maxHp)
                 }
             }
+            is SurvivalUpgradeOption.Evolution -> {
+                val existingIdx = weapons.indexOfFirst { it.kind == option.kind.weapon }
+                if (existingIdx >= 0 && !weapons[existingIdx].evolved) {
+                    val slot = weapons[existingIdx]
+                    weapons[existingIdx] = slot.copy(
+                        level = SurvivalCatalog.EVOLVED_LEVEL,
+                        evolved = true,
+                    )
+                    evolutionsUnlocked += 1
+                    addRingEffect(playerX, playerY, 150f, option.kind.element)
+                    screenShake = max(screenShake, 0.4f)
+                }
+            }
         }
         pendingUpgrades = emptyList()
         iFramesTimer = max(iFramesTimer, POST_LEVELUP_IFRAMES_SEC)
@@ -364,6 +379,7 @@ class SurvivalEngine(
             xpEarned = totalPetXp,
             hpLeft = if (victory) hp.coerceAtLeast(1) else 0,
             potionsLeft = hpPotions,
+            evolutionsUnlocked = evolutionsUnlocked,
         )
     }
 
@@ -371,7 +387,13 @@ class SurvivalEngine(
     fun snapshot(): SurvivalSnapshot {
         val activeBoss = enemies.firstOrNull { it.isBoss }
         val fireAura = weapons.firstOrNull { it.kind == SurvivalWeaponKind.FireAura }
-        val fireAuraRadius = if (fireAura != null) 78f + (fireAura.level - 1) * 14f else 0f
+        val fireAuraRadius = if (fireAura != null) {
+            78f + (fireAura.level.coerceAtMost(SurvivalCatalog.MAX_UPGRADE_LEVEL) - 1) * 14f +
+                if (fireAura.evolved) 32f else 0f
+        } else {
+            0f
+        }
+        val activeEvolutions = weapons.filter { it.evolved }.map { SurvivalCatalog.evolutionForWeapon(it.kind) }
         return SurvivalSnapshot(
             phase = phase,
             characterId = hero.characterId,
@@ -399,6 +421,7 @@ class SurvivalEngine(
             skillCooldownTotal = (activeSkill.cooldownSec * effectiveCooldownMultiplier()).coerceAtLeast(3f),
             weapons = weapons.toList(),
             passives = passives.toList(),
+            activeEvolutions = activeEvolutions,
             pendingUpgrades = pendingUpgrades,
             bossHp = activeBoss?.hp,
             bossMaxHp = activeBoss?.maxHp,
@@ -706,17 +729,22 @@ class SurvivalEngine(
         // Continuous orbital spheres
         val orbitalSlot = weapons.firstOrNull { it.kind == SurvivalWeaponKind.OrbitalSpheres }
         if (orbitalSlot != null) {
-            orbitalAngleRad = (orbitalAngleRad + dt * (2.6f + orbitalSlot.level * 0.25f)) % (2f * PI.toFloat())
+            val orbitSpeed = (2.6f + orbitalSlot.level.coerceAtMost(SurvivalCatalog.MAX_UPGRADE_LEVEL) * 0.25f) *
+                if (orbitalSlot.evolved) 1.45f else 1f
+            orbitalAngleRad = (orbitalAngleRad + dt * orbitSpeed) % (2f * PI.toFloat())
             val orbitals = currentOrbitals()
             val baseDmg = SurvivalCatalog.weaponBaseDamage(SurvivalWeaponKind.OrbitalSpheres, orbitalSlot.level) *
-                magicDamageMultiplier()
+                magicDamageMultiplier() * (if (orbitalSlot.evolved) 1.40f else 1f)
             for (orb in orbitals) {
                 spatialGrid.queryCircle(orb.x, orb.y, orb.radius + 36f) { idx ->
                     val enemy = enemies.getOrNull(idx) ?: return@queryCircle
                     if (enemy.hp <= 0 || enemy.orbitalHitCooldown > 0f) return@queryCircle
                     val dist = hypot(enemy.x - orb.x, enemy.y - orb.y)
                     if (dist <= enemy.radius + orb.radius) {
-                        enemy.orbitalHitCooldown = 0.35f
+                        enemy.orbitalHitCooldown = if (orbitalSlot.evolved) 0.26f else 0.35f
+                        if (orbitalSlot.evolved) {
+                            enemy.slowTimer = max(enemy.slowTimer, 1.2f)
+                        }
                         applyDamageToEnemy(enemy, baseDmg, knockbackFromX = playerX, knockbackFromY = playerY, knockback = 70f)
                     }
                 }
@@ -739,8 +767,13 @@ class SurvivalEngine(
 
     private fun currentOrbitals(): List<SurvivalOrbitalView> {
         val slot = weapons.firstOrNull { it.kind == SurvivalWeaponKind.OrbitalSpheres } ?: return emptyList()
-        val count = (2 + (slot.level - 1) / 2 + bonusProjectiles()).coerceAtMost(6)
-        val orbitRadius = 74f + (slot.level - 1) * 6f
+        val count = if (slot.evolved) {
+            6
+        } else {
+            (2 + (slot.level - 1) / 2 + bonusProjectiles()).coerceAtMost(6)
+        }
+        val orbitRadius = 74f + (slot.level.coerceAtMost(SurvivalCatalog.MAX_UPGRADE_LEVEL) - 1) * 6f +
+            if (slot.evolved) 12f else 0f
         val list = ArrayList<SurvivalOrbitalView>(count)
         for (i in 0 until count) {
             val angle = orbitalAngleRad + (2f * PI.toFloat() * i / count)
@@ -748,7 +781,7 @@ class SurvivalEngine(
                 SurvivalOrbitalView(
                     x = playerX + cos(angle) * orbitRadius,
                     y = playerY + sin(angle) * orbitRadius,
-                    radius = 12f,
+                    radius = if (slot.evolved) 14f else 12f,
                     element = Element.Dark,
                 ),
             )
@@ -763,28 +796,53 @@ class SurvivalEngine(
         viewHalfHeight: Float,
     ) {
         val mult = if (slot.kind.isMagic) magicDamageMultiplier() else physicalDamageMultiplier()
-        val baseDmg = SurvivalCatalog.weaponBaseDamage(slot.kind, slot.level) * mult
+        val evoMult = if (slot.evolved) 1.38f else 1f
+        val baseDmg = SurvivalCatalog.weaponBaseDamage(slot.kind, slot.level) * mult * evoMult
+        val cappedLvl = slot.level.coerceAtMost(SurvivalCatalog.MAX_UPGRADE_LEVEL)
 
         when (slot.kind) {
             SurvivalWeaponKind.EnergyPulse -> {
-                val radius = 92f + (slot.level - 1) * 14f + extraProj * 8f
+                val radius = (92f + (cappedLvl - 1) * 14f + extraProj * 8f) * if (slot.evolved) 1.32f else 1f
                 addRingEffect(playerX, playerY, radius, Element.Light)
-                damageEnemiesInRadius(playerX, playerY, radius, baseDmg.roundToInt(), knockback = 65f)
+                damageEnemiesInRadius(playerX, playerY, radius, baseDmg.roundToInt(), knockback = if (slot.evolved) 95f else 65f)
+                if (slot.evolved) {
+                    addRingEffect(playerX, playerY, radius * 0.65f, Element.Dark)
+                    // Astral Resonance magnetizes nearby XP gems on every pulse.
+                    val pullRadiusSq = (radius * 1.8f) * (radius * 1.8f)
+                    for (p in pickups) {
+                        if (p.kind == SurvivalPickupKind.XpGem || p.kind == SurvivalPickupKind.LargeXpGem) {
+                            val dx = p.x - playerX
+                            val dy = p.y - playerY
+                            if (dx * dx + dy * dy <= pullRadiusSq) p.magnetized = true
+                        }
+                    }
+                }
             }
             SurvivalWeaponKind.BladeSlash -> {
-                val range = 98f + (slot.level - 1) * 12f
+                val range = (98f + (cappedLvl - 1) * 12f) * if (slot.evolved) 1.22f else 1f
                 val aimAngle = atan2(aimY, aimX)
-                performSlashArc(aimAngle, range, baseDmg)
-                // Higher levels or Multishot also slash behind the heroine.
-                if (slot.level >= 3 || extraProj > 0) {
-                    performSlashArc(aimAngle + PI.toFloat(), range * 0.9f, baseDmg * 0.85f)
+                if (slot.evolved) {
+                    // Crimson Vortex: 360-degree 4-arc whirlwind slash.
+                    for (k in 0 until 4) {
+                        performSlashArc(aimAngle + k * (PI.toFloat() * 0.5f), range, baseDmg)
+                    }
+                } else {
+                    performSlashArc(aimAngle, range, baseDmg)
+                    // Higher levels or Multishot also slash behind the heroine.
+                    if (slot.level >= 3 || extraProj > 0) {
+                        performSlashArc(aimAngle + PI.toFloat(), range * 0.9f, baseDmg * 0.85f)
+                    }
                 }
             }
             SurvivalWeaponKind.MagicBolt -> {
-                val count = 1 + (slot.level - 1) / 2 + extraProj
-                val targets = nearestEnemies(count, maxDist = 420f)
+                val count = 1 + (cappedLvl - 1) / 2 + extraProj + if (slot.evolved) 3 else 0
+                val targets = nearestEnemies(count, maxDist = if (slot.evolved) 500f else 420f)
                 if (targets.isEmpty()) return
-                val pierce = if (slot.level >= 4) 2 else 1
+                val pierce = when {
+                    slot.evolved -> 4
+                    slot.level >= 4 -> 2
+                    else -> 1
+                }
                 for (i in 0 until count) {
                     val target = targets[i % targets.size]
                     val dx = target.x - playerX
@@ -794,19 +852,19 @@ class SurvivalEngine(
                         element = Element.Light,
                         dirX = dx / len,
                         dirY = dy / len,
-                        speed = 390f,
-                        radius = 8f,
+                        speed = if (slot.evolved) 480f else 390f,
+                        radius = if (slot.evolved) 10f else 8f,
                         baseDamage = baseDmg,
                         pierce = pierce,
-                        lifeSec = 1.4f,
+                        lifeSec = 1.5f,
                     )
                 }
                 frameSounds.add(SurvivalSoundEvent.Magic)
             }
             SurvivalWeaponKind.WindDaggers -> {
-                val count = (2 + (slot.level - 1) + extraProj).coerceAtMost(7)
+                val count = (2 + (cappedLvl - 1) + extraProj + if (slot.evolved) 3 else 0).coerceAtMost(10)
                 val baseAngle = atan2(aimY, aimX)
-                val spread = 0.16f
+                val spread = if (slot.evolved) 0.14f else 0.16f
                 val startAngle = baseAngle - spread * (count - 1) * 0.5f
                 for (i in 0 until count) {
                     val angle = startAngle + i * spread
@@ -814,16 +872,20 @@ class SurvivalEngine(
                         element = Element.Wind,
                         dirX = cos(angle),
                         dirY = sin(angle),
-                        speed = 460f,
-                        radius = 7f,
+                        speed = if (slot.evolved) 520f else 460f,
+                        radius = if (slot.evolved) 8f else 7f,
                         baseDamage = baseDmg,
-                        pierce = if (slot.level >= 5) 2 else 1,
-                        lifeSec = 1.1f,
+                        pierce = when {
+                            slot.evolved -> 4
+                            slot.level >= 5 -> 2
+                            else -> 1
+                        },
+                        lifeSec = 1.2f,
                     )
                 }
             }
             SurvivalWeaponKind.LightningStrike -> {
-                val strikes = (1 + (slot.level - 1) / 2 + extraProj).coerceAtMost(5)
+                val strikes = (1 + (cappedLvl - 1) / 2 + extraProj + if (slot.evolved) 2 else 0).coerceAtMost(7)
                 val visible = enemies.filter {
                     it.hp > 0 &&
                         kotlin.math.abs(it.x - playerX) <= viewHalfWidth + 40f &&
@@ -840,18 +902,50 @@ class SurvivalEngine(
                             y = target.y - 160f,
                             targetX = target.x,
                             targetY = target.y,
-                            radius = 48f,
+                            radius = if (slot.evolved) 60f else 48f,
                             element = Element.Light,
                             duration = 0.28f,
                         ),
                     )
-                    damageEnemiesInRadius(target.x, target.y, 48f, baseDmg.roundToInt(), stunSec = 0.25f)
+                    damageEnemiesInRadius(
+                        target.x,
+                        target.y,
+                        if (slot.evolved) 60f else 48f,
+                        baseDmg.roundToInt(),
+                        stunSec = if (slot.evolved) 0.50f else 0.25f,
+                    )
+                    if (slot.evolved && visible.size > 1) {
+                        val chain = visible.firstOrNull { it.id != target.id && it.hp > 0 }
+                        if (chain != null) {
+                            effects.add(
+                                EffectState(
+                                    id = nextEntityId++,
+                                    kind = SurvivalEffectKind.LightningBolt,
+                                    x = target.x,
+                                    y = target.y,
+                                    targetX = chain.x,
+                                    targetY = chain.y,
+                                    radius = 48f,
+                                    element = Element.Light,
+                                    duration = 0.28f,
+                                ),
+                            )
+                            damageEnemiesInRadius(chain.x, chain.y, 48f, (baseDmg * 0.75f).roundToInt(), stunSec = 0.45f)
+                        }
+                    }
                 }
                 frameSounds.add(SurvivalSoundEvent.Magic)
             }
             SurvivalWeaponKind.FireAura -> {
-                val radius = 78f + (slot.level - 1) * 14f
-                damageEnemiesInRadius(playerX, playerY, radius, baseDmg.roundToInt(), knockback = 18f)
+                val radius = 78f + (cappedLvl - 1) * 14f + if (slot.evolved) 32f else 0f
+                val hits = damageEnemiesInRadius(playerX, playerY, radius, baseDmg.roundToInt(), knockback = if (slot.evolved) 32f else 18f)
+                if (slot.evolved && hits > 0) {
+                    infernoHealTick += 1
+                    if (infernoHealTick >= 3) {
+                        infernoHealTick = 0
+                        healPlayer(1)
+                    }
+                }
             }
             SurvivalWeaponKind.OrbitalSpheres -> Unit
         }
@@ -1301,15 +1395,25 @@ class SurvivalEngine(
         }
     }
 
-    /** Generates up to [count] distinct valid upgrade cards respecting slot and level caps. */
+    /** Generates up to [count] distinct valid upgrade cards respecting slot, level, and evolution rules. */
     internal fun rollUpgradeOptions(count: Int): List<SurvivalUpgradeOption> {
+        val priorityEvolutions = ArrayList<SurvivalUpgradeOption>(4)
+        for (slot in weapons) {
+            if (slot.level >= SurvivalCatalog.MAX_UPGRADE_LEVEL && !slot.evolved) {
+                val evo = SurvivalCatalog.evolutionForWeapon(slot.kind)
+                if (passiveLevel(evo.passive) > 0) {
+                    priorityEvolutions.add(SurvivalUpgradeOption.Evolution(evo))
+                }
+            }
+        }
+
         val candidates = ArrayList<SurvivalUpgradeOption>(16)
 
         // Weapon candidates
         for (kind in SurvivalWeaponKind.entries) {
             val existing = weapons.firstOrNull { it.kind == kind }
             if (existing != null) {
-                if (existing.level < SurvivalCatalog.MAX_UPGRADE_LEVEL) {
+                if (existing.level < SurvivalCatalog.MAX_UPGRADE_LEVEL && !existing.evolved) {
                     candidates.add(SurvivalUpgradeOption.Weapon(kind, existing.level + 1, isNew = false))
                 }
             } else if (weapons.size < SurvivalCatalog.MAX_WEAPON_SLOTS) {
@@ -1330,6 +1434,11 @@ class SurvivalEngine(
         }
 
         val picked = ArrayList<SurvivalUpgradeOption>(count)
+        for (evo in priorityEvolutions) {
+            if (picked.size < count) {
+                picked.add(evo)
+            }
+        }
         while (picked.size < count && candidates.isNotEmpty()) {
             val idx = nextInt(0, candidates.lastIndex)
             picked.add(candidates.removeAt(idx))

@@ -480,6 +480,26 @@ void testOfflineSleepRecoveryAndManualSleep()
     CHECK(offline.stats().energy > 50.0f);
 }
 
+void testShopItemCarriedCountIncludesPotions()
+{
+    VaiwuPet pet;
+    pet.startNew(CharacterId::Aoi, "Aoi", 1000);
+    pet.addCoins(500);
+
+    CHECK(vaiwu::android::shopItemCarriedCount(pet, ShopItem::HpPotion) == pet.rpg().potions);
+    CHECK(vaiwu::android::shopItemCarriedCount(pet, ShopItem::MpPotion) == pet.rpg().mpPotions);
+
+    const int hpBefore = pet.rpg().potions;
+    const int mpBefore = pet.rpg().mpPotions;
+    CHECK(buyShopItemToBag(pet, ShopItem::HpPotion));
+    CHECK(buyShopItemToBag(pet, ShopItem::HpPotion));
+    CHECK(buyShopItemToBag(pet, ShopItem::MpPotion));
+
+    CHECK(vaiwu::android::shopItemCarriedCount(pet, ShopItem::HpPotion) == hpBefore + 2);
+    CHECK(vaiwu::android::shopItemCarriedCount(pet, ShopItem::MpPotion) == mpBefore + 1);
+    CHECK(vaiwu::android::shopItemCarriedCount(pet, ShopItem::WoodenSword) == 0);
+}
+
 } // namespace
 
 int main()
@@ -504,6 +524,7 @@ int main()
     testTacticalSettlementVictoryLevelUpAndClamping();
     testTacticalSettlementDefeatEscapeAndRest();
     testOfflineSleepRecoveryAndManualSleep();
+    testShopItemCarriedCountIncludesPotions();
 
     if (failures == 0) {
         std::printf("ALL ANDROID NATIVE TESTS PASSED\n");
