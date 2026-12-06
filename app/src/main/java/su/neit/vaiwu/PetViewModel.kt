@@ -17,6 +17,13 @@ import su.neit.vaiwu.combat.CombatWinner
 import su.neit.vaiwu.combat.EncounterBuilder
 import su.neit.vaiwu.combat.TacticalBattleSession
 import su.neit.vaiwu.combat.TacticalCombat
+import su.neit.vaiwu.homestead.FloorStyle
+import su.neit.vaiwu.homestead.FurnitureKind
+import su.neit.vaiwu.homestead.HomesteadEngine
+import su.neit.vaiwu.homestead.HomesteadEvent
+import su.neit.vaiwu.homestead.HomesteadSaveState
+import su.neit.vaiwu.homestead.HomesteadStore
+import su.neit.vaiwu.homestead.WallStyle
 import su.neit.vaiwu.survival.SurvivalEngine
 import su.neit.vaiwu.survival.SurvivalMapKind
 import su.neit.vaiwu.survival.SurvivalMode
@@ -55,6 +62,8 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsStore = application.getSharedPreferences("settings", 0)
     private val progressStore = ProgressStore(settingsStore)
     private var storedProgress = progressStore.load()
+    private val homesteadStore = HomesteadStore(settingsStore)
+    private var homesteadEngineInstance: HomesteadEngine = HomesteadEngine(homesteadStore.load())
     private val secretStore = SecretStore(settingsStore)
     private val soundPlayer = SoundPlayer(application.cacheDir)
     private val survivalMusicPlayer = SurvivalMusicPlayer(application.cacheDir)
@@ -312,6 +321,8 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         _speech.value = null
         _systemMessage.value = null
         heroinesDelegate.clearActive()
+        homesteadStore.clear()
+        homesteadEngineInstance = HomesteadEngine(su.neit.vaiwu.homestead.HomesteadCatalog.defaultSaveState())
         saveStore.deleteAsync()
     }
 
@@ -400,6 +411,104 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         playSfx(Sfx.Tap)
         updateProgressStats { it }
         openFocus(AppScreen.Progress)
+    }
+
+    fun homesteadEngine(): HomesteadEngine = homesteadEngineInstance
+
+    fun openHomestead() {
+        playSfx(Sfx.Tap)
+        openFocus(AppScreen.Homestead)
+    }
+
+    fun saveHomesteadState(state: HomesteadSaveState) {
+        homesteadStore.save(state)
+    }
+
+    fun buyHomesteadFurniture(kind: FurnitureKind): Boolean {
+        if (!pet.spendCoins(kind.price)) {
+            postSystemMessage(text(R.string.homestead_not_enough_coins))
+            playSfx(Sfx.Tap)
+            return false
+        }
+        refreshPet()
+        refreshEconomy()
+        updateProgressStats { s -> s.copy(coinsSpent = s.coinsSpent + kind.price, itemsBought = s.itemsBought + 1) }
+        playSfx(Sfx.Win)
+        postSystemMessage(text(R.string.homestead_bought_toast))
+        savePet()
+        return true
+    }
+
+    fun buyHomesteadFloor(style: FloorStyle): Boolean {
+        if (style.price > 0 && !pet.spendCoins(style.price)) {
+            postSystemMessage(text(R.string.homestead_not_enough_coins))
+            playSfx(Sfx.Tap)
+            return false
+        }
+        refreshPet()
+        refreshEconomy()
+        if (style.price > 0) {
+            updateProgressStats { s -> s.copy(coinsSpent = s.coinsSpent + style.price, itemsBought = s.itemsBought + 1) }
+        }
+        playSfx(Sfx.Win)
+        postSystemMessage(text(R.string.homestead_bought_toast))
+        savePet()
+        return true
+    }
+
+    fun buyHomesteadWall(style: WallStyle): Boolean {
+        if (style.price > 0 && !pet.spendCoins(style.price)) {
+            postSystemMessage(text(R.string.homestead_not_enough_coins))
+            playSfx(Sfx.Tap)
+            return false
+        }
+        refreshPet()
+        refreshEconomy()
+        if (style.price > 0) {
+            updateProgressStats { s -> s.copy(coinsSpent = s.coinsSpent + style.price, itemsBought = s.itemsBought + 1) }
+        }
+        playSfx(Sfx.Win)
+        postSystemMessage(text(R.string.homestead_bought_toast))
+        savePet()
+        return true
+    }
+
+    fun handleHomesteadEvent(event: HomesteadEvent) {
+        when (event) {
+            HomesteadEvent.EnteredYard -> {
+                playSfx(Sfx.PlayStart)
+                postSystemMessage(text(R.string.homestead_entered_yard))
+            }
+            HomesteadEvent.EnteredHouse -> {
+                playSfx(Sfx.Tap)
+                postSystemMessage(text(R.string.homestead_entered_house))
+            }
+            HomesteadEvent.OpenSleep -> {
+                val cur = _snapshot.value
+                if (cur?.lifeState == LifeState.Sleeping) {
+                    performAction(PetAction.Wake)
+                } else {
+                    performAction(PetAction.Sleep)
+                }
+            }
+            HomesteadEvent.OpenFeed -> {
+                openFeedMenu()
+                openHome()
+            }
+            HomesteadEvent.OpenWardrobe -> {
+                openTab(AppTab.Pet)
+            }
+            HomesteadEvent.OpenInventory -> Unit
+            HomesteadEvent.CheckMailbox -> {
+                playSfx(Sfx.Talk)
+                postSystemMessage(text(R.string.homestead_mailbox_note))
+            }
+        }
+    }
+
+    fun postHomesteadHint(message: String) {
+        postSystemMessage(message)
+        playSfx(Sfx.Tap)
     }
 
     fun claimAchievement(achievementId: String) {

@@ -41,4 +41,17 @@ namespace vaiwu::android {
     return pet.consumableCount(static_cast<int>(item));
 }
 
+/**
+ * Deducts [amount] coins for Android-side Homestead furniture/decor purchases.
+ * Rejects non-positive or excessive amounts and fails cleanly when balance is insufficient.
+ */
+[[nodiscard]] inline bool spendHomesteadCoins(game::VaiwuPet& pet, int amount)
+{
+    constexpr int kMaxHomesteadPurchase = 10000;
+    if (amount <= 0 || amount > kMaxHomesteadPurchase) {
+        return false;
+    }
+    return pet.spendCoins(static_cast<std::uint32_t>(amount));
+}
+
 } // namespace vaiwu::android

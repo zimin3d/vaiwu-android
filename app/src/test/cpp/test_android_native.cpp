@@ -500,6 +500,23 @@ void testShopItemCarriedCountIncludesPotions()
     CHECK(vaiwu::android::shopItemCarriedCount(pet, ShopItem::WoodenSword) == 0);
 }
 
+void testSpendHomesteadCoinsChecksBalance()
+{
+    VaiwuPet pet;
+    pet.startNew(CharacterId::Aoi, "", 1000);
+    const auto initial = pet.coins();
+    pet.addCoins(120);
+
+    CHECK(!vaiwu::android::spendHomesteadCoins(pet, 0));
+    CHECK(!vaiwu::android::spendHomesteadCoins(pet, -10));
+    CHECK(!vaiwu::android::spendHomesteadCoins(pet, 99999));
+    CHECK(!vaiwu::android::spendHomesteadCoins(pet, static_cast<int>(initial) + 200));
+    CHECK(pet.coins() == initial + 120);
+
+    CHECK(vaiwu::android::spendHomesteadCoins(pet, 75));
+    CHECK(pet.coins() == initial + 45);
+}
+
 } // namespace
 
 int main()
@@ -525,6 +542,7 @@ int main()
     testTacticalSettlementDefeatEscapeAndRest();
     testOfflineSleepRecoveryAndManualSleep();
     testShopItemCarriedCountIncludesPotions();
+    testSpendHomesteadCoinsChecksBalance();
 
     if (failures == 0) {
         std::printf("ALL ANDROID NATIVE TESTS PASSED\n");

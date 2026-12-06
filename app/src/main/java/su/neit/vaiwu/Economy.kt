@@ -68,4 +68,5 @@ enum class AppScreen {
     Heroines,
     Help,
     Progress,
+    Homestead,
 }

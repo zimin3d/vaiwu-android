@@ -737,6 +737,87 @@
     <string name="progress_claimed">Получено</string>
     <string name="progress_unlocked_toast">Достижение открыто: %1$s!</string>
     <string name="progress_reward_claimed_toast">Награда получена: +%1$d монет</string>
+
+    <!-- Homestead: Interactive House, Yard, Furniture & Inventory -->
+    <string name="homestead_title">Уютный домик</string>
+    <string name="homestead_entry_button">Мой домик и двор</string>
+    <string name="homestead_zone_house">Мой домик</string>
+    <string name="homestead_zone_yard">Двор у дома</string>
+    <string name="homestead_go_yard">Во двор</string>
+    <string name="homestead_go_house">В дом</string>
+    <string name="homestead_entered_yard">Вы вышли во двор. Подойдите к двери дома, чтобы вернуться.</string>
+    <string name="homestead_entered_house">Добро пожаловать домой!</string>
+    <string name="homestead_mailbox_note">Почтовый ящик пуст — скоро здесь появятся ежедневные письма и заказы.</string>
+
+    <string name="homestead_btn_decorate">Обустроить</string>
+    <string name="homestead_btn_inventory">Рюкзак</string>
+    <string name="homestead_btn_shop">Лавка</string>
+    <string name="homestead_btn_done">Готово</string>
+    <string name="homestead_btn_close">Закрыть</string>
+
+    <string name="homestead_action_move">Переместить</string>
+    <string name="homestead_action_store">В рюкзак</string>
+    <string name="homestead_action_place">Поставить</string>
+    <string name="homestead_action_apply">Применить</string>
+
+    <string name="homestead_editor_idle_hint">Тапни по мебели, чтобы переставить, или выбери предмет ниже.</string>
+    <string name="homestead_editor_placing_hint">Выбери свободную клетку для: %1$s</string>
+    <string name="homestead_editor_moving_hint">Тапни по новой клетке, чтобы перенести предмет.</string>
+    <string name="homestead_cant_place">Сюда поставить нельзя — клетка занята или у входа.</string>
+    <string name="homestead_placed_ok">Предмет установлен!</string>
+    <string name="homestead_moved_ok">Мебель переставлена!</string>
+    <string name="homestead_picked_up_ok">Убрано в рюкзак.</string>
+    <string name="homestead_not_enough_coins">Недостаточно монет.</string>
+    <string name="homestead_bought_toast">Покупка добавлена!</string>
+
+    <string name="homestead_inventory_title">Рюкзак дома</string>
+    <string name="homestead_inventory_empty_furniture">В рюкзаке нет мебели — загляни в лавку!</string>
+    <string name="homestead_inventory_empty_category">В этом разделе пока пусто.</string>
+    <string name="homestead_resources_coming_soon">Семена, урожай и материалы появятся в следующем обновлении огорода.</string>
+
+    <string name="homestead_shop_title">Лавка интерьера</string>
+    <string name="homestead_owned_label">Куплено</string>
+    <string name="homestead_surface_active">Активно</string>
+    <string name="homestead_surface_floor_tag">Покрытие пола</string>
+    <string name="homestead_surface_wall_tag">Отделка стен</string>
+    <string name="homestead_in_bag_count">В рюкзаке: %1$d</string>
+
+    <string name="homestead_cat_furniture">Мебель</string>
+    <string name="homestead_cat_decor">Декор</string>
+    <string name="homestead_cat_surface">Пол и стены</string>
+    <string name="homestead_cat_resources">Ресурсы</string>
+
+    <string name="homestead_floor_warm_wood">Тёплое дерево</string>
+    <string name="homestead_floor_dark_parquet">Тёмный паркет</string>
+    <string name="homestead_floor_cozy_carpet">Сумеречный ковролин</string>
+    <string name="homestead_floor_stone_tiles">Каменная плитка</string>
+
+    <string name="homestead_wall_violet">Сумеречный фиолет</string>
+    <string name="homestead_wall_cream">Тёплый крем</string>
+    <string name="homestead_wall_sage">Лесной шалфей</string>
+
+    <string name="homestead_item_bed">Кровать</string>
+    <string name="homestead_item_bed_desc">2×2 · можно прилечь отдохнуть</string>
+    <string name="homestead_item_table">Обеденный стол</string>
+    <string name="homestead_item_table_desc">2×1 · угостить героиню</string>
+    <string name="homestead_item_chair">Уютное кресло</string>
+    <string name="homestead_item_chair_desc">1×1 · мягкое место у окна</string>
+    <string name="homestead_item_wardrobe">Шкаф</string>
+    <string name="homestead_item_wardrobe_desc">1×1 · открыть гардероб</string>
+    <string name="homestead_item_chest">Сундук</string>
+    <string name="homestead_item_chest_desc">1×1 · открыть рюкзак дома</string>
+    <string name="homestead_item_bookshelf">Книжная полка</string>
+    <string name="homestead_item_bookshelf_desc">1×1 · книги и свеча</string>
+    <string name="homestead_item_fireplace">Камин</string>
+    <string name="homestead_item_fireplace_desc">2×1 · живой огонь и тепло</string>
+    <string name="homestead_item_plant">Комнатный цветок</string>
+    <string name="homestead_item_plant_desc">1×1 · живая зелень</string>
+    <string name="homestead_item_lamp">Торшер</string>
+    <string name="homestead_item_lamp_desc">1×1 · мягкий вечерний свет</string>
+    <string name="homestead_item_rug">Уютный ковёр</string>
+    <string name="homestead_item_rug_desc">2×2 · стелется под мебель</string>
+    <string name="homestead_item_plushie">Плюшевый слайм</string>
+    <string name="homestead_item_plushie_desc">1×1 · милый талисман</string>
     <string name="progress_filter_all">Все</string>
     <string name="progress_filter_care">Уход</string>
     <string name="progress_filter_economy">Экономика</string>

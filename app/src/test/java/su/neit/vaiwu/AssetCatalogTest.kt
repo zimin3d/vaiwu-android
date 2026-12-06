@@ -114,4 +114,10 @@ class AssetCatalogTest {
         }
         assertEquals("Every monster must ship 4 animation frames: $incomplete", emptyList<String>(), incomplete)
     }
+
+    @Test
+    fun everyHomesteadAssetExists() {
+        val names = su.neit.vaiwu.homestead.HomesteadCatalog.allAssetFiles()
+        assertEquals(emptyList<String>(), missing(names))
+    }
 }

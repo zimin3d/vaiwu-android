@@ -71,6 +71,12 @@ class NativePet : Closeable {
     }
 
     @Synchronized
+    fun spendCoins(amount: Int): Boolean {
+        if (handle == 0L || amount <= 0) return false
+        return nativeSpendCoins(handle, amount)
+    }
+
+    @Synchronized
     fun useItem(itemId: Int): Int {
         if (handle == 0L) return UseResult.NotOwned
         return nativeUseItem(handle, itemId)
@@ -270,6 +276,7 @@ class NativePet : Closeable {
     private external fun nativeShop(handle: Long): Array<ShopItemSnapshot>?
     private external fun nativeBuy(handle: Long, itemId: Int): Boolean
     private external fun nativeGrantBonusCoins(handle: Long, amount: Int): Boolean
+    private external fun nativeSpendCoins(handle: Long, amount: Int): Boolean
     private external fun nativeUseItem(handle: Long, itemId: Int): Int
     private external fun nativeFeedWith(handle: Long, itemId: Int): Int
     private external fun nativeInventory(handle: Long): InventorySnapshot?

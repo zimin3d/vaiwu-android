@@ -434,6 +434,22 @@ Java_su_neit_vaiwu_NativePet_nativeGrantBonusCoins(JNIEnv*, jobject, jlong handl
     }
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_su_neit_vaiwu_NativePet_nativeSpendCoins(JNIEnv*, jobject, jlong handle, jint amount)
+{
+    try {
+        auto* p = pet(handle);
+        if (p == nullptr) {
+            return JNI_FALSE;
+        }
+        return vaiwu::android::spendHomesteadCoins(*p, static_cast<int>(amount))
+            ? JNI_TRUE
+            : JNI_FALSE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
+}
+
 extern "C" JNIEXPORT jint JNICALL
 Java_su_neit_vaiwu_NativePet_nativeUseItem(JNIEnv*, jobject, jlong handle, jint itemId)
 {

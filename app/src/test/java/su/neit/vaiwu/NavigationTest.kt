@@ -181,4 +181,12 @@ class NavigationTest {
         assertEquals(AppScreen.Home, backTarget(AppScreen.Progress, listOf(AppScreen.Home)))
         assertEquals(AppScreen.Pet, backTarget(AppScreen.Progress, emptyList()))
     }
+
+    @Test
+    fun homesteadScreenIsFocusScreenWithHomeParent() {
+        assertEquals(null, AppScreen.Homestead.tab)
+        assertEquals(true, AppScreen.Homestead.isFocusScreen)
+        assertEquals(AppScreen.Home, AppScreen.Homestead.parentScreen)
+        assertEquals(AppScreen.Home, backTarget(AppScreen.Homestead, emptyList()))
+    }
 }

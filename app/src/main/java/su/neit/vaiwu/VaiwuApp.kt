@@ -2,6 +2,7 @@ package su.neit.vaiwu
 
 import su.neit.vaiwu.combat.TacticalBattleScreen
 import su.neit.vaiwu.combat.TacticalBattleSession
+import su.neit.vaiwu.homestead.HomesteadScreen
 import su.neit.vaiwu.survival.SurvivalLobbyScreen
 import su.neit.vaiwu.survival.SurvivalScreen
 
@@ -232,6 +233,7 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                 onShop = viewModel::openShop,
                                 onPet = viewModel::openPet,
                                 onRestart = { confirmingReset = true },
+                                onHomestead = viewModel::openHomestead,
                                 onDismissSpeech = viewModel::dismissSpeech,
                                 inventory = inventory,
                             )
@@ -387,6 +389,18 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                 state = progressState,
                                 onClaimAchievement = viewModel::claimAchievement,
                             )
+                            AppScreen.Homestead -> HomesteadScreen(
+                                engine = viewModel.homesteadEngine(),
+                                characterId = pet.characterId,
+                                coins = pet.coins,
+                                hour = hour,
+                                onEvent = viewModel::handleHomesteadEvent,
+                                onSaveState = viewModel::saveHomesteadState,
+                                onBuyFurniture = viewModel::buyHomesteadFurniture,
+                                onBuyFloor = viewModel::buyHomesteadFloor,
+                                onBuyWall = viewModel::buyHomesteadWall,
+                                onHint = viewModel::postHomesteadHint,
+                            )
                         }
                     }
                     // System messages float OVER the content at the top: an
@@ -510,6 +524,7 @@ internal fun screenTitleRes(screen: AppScreen): Int = when (screen) {
     AppScreen.Heroines -> R.string.heroines_title
     AppScreen.Help -> R.string.help_title
     AppScreen.Progress -> R.string.progress_title
+    AppScreen.Homestead -> R.string.homestead_title
 }
 
 /** Modal dialog family driving the GitHub self-update flow (checking, available, downloading, error). */

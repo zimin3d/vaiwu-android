@@ -126,6 +126,7 @@ fun HomeScreen(
     onShop: () -> Unit,
     onPet: () -> Unit,
     onRestart: () -> Unit,
+    onHomestead: () -> Unit = {},
     onDismissSpeech: () -> Unit = {},
     inventory: InventorySnapshot? = null,
     modifier: Modifier = Modifier,
@@ -218,6 +219,12 @@ fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.height(VaiwuSpacing.large))
+                VaiwuPrimaryButton(
+                    text = stringResource(R.string.homestead_entry_button),
+                    onClick = onHomestead,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(VaiwuSpacing.small))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.medium),

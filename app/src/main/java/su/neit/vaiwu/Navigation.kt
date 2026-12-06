@@ -52,6 +52,7 @@ val AppScreen.parentScreen: AppScreen
         AppScreen.Heroines -> AppScreen.Settings
         AppScreen.Help -> AppScreen.Settings
         AppScreen.Progress -> AppScreen.Pet
+        AppScreen.Homestead -> AppScreen.Home
         else -> AppScreen.Home
     }
 
