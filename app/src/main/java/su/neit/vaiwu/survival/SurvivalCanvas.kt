@@ -37,11 +37,9 @@ import kotlinx.coroutines.withContext
 import su.neit.vaiwu.Emotion
 import su.neit.vaiwu.Palette
 import su.neit.vaiwu.characterIds
-import su.neit.vaiwu.combat.MonsterKind
 import su.neit.vaiwu.combat.elementColorArgb
 import su.neit.vaiwu.emotionIds
 import su.neit.vaiwu.loadAssetBitmap
-import su.neit.vaiwu.monsterAsset
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -95,7 +93,7 @@ fun SurvivalCanvas(
             add("sprite_${characterSlug}_${emotionIds[Emotion.Sad]}.png")
             add("sprite_${characterSlug}_${emotionIds[Emotion.Happy]}.png")
             add("sprite_${characterSlug}_${emotionIds[Emotion.Dead]}.png")
-            MonsterKind.entries.forEach { add(monsterAsset(it.nativeId)) }
+            SurvivalEnemyKind.entries.forEach { add(it.assetFile) }
             addAll(COVER_ASSETS)
             add(FLOOR_TILE_ASSET)
             SurvivalPickupKind.entries.forEach { add(pickupAssetName(it)) }
@@ -301,7 +299,7 @@ fun SurvivalCanvas(
                 )
             }
 
-            val bmp = bitmaps[monsterAsset(enemy.kind.nativeId)]
+            val bmp = bitmaps[enemy.kind.assetFile]
             if (bmp != null) {
                 drawBitmapCentered(
                     bitmap = bmp,

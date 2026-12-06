@@ -7,7 +7,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import su.neit.vaiwu.combat.HeroBuild
-import su.neit.vaiwu.combat.MonsterKind
 import su.neit.vaiwu.combat.WeaponId
 
 class SurvivalEngineTest {
@@ -157,7 +156,7 @@ class SurvivalEngineTest {
             if (snap.phase == SurvivalPhase.LevelUp) {
                 engine.chooseUpgrade(0)
             }
-            if (snap.bossKind == MonsterKind.Golem) {
+            if (snap.bossKind == SurvivalEnemyKind.Golem) {
                 bossSeen = true
                 break
             }
@@ -273,5 +272,35 @@ class SurvivalEngineTest {
         val resumed = engine.snapshot()
         assertEquals(SurvivalPhase.Running, resumed.phase)
         assertTrue("Player should get post-level-up grace i-frames", resumed.invulnerable)
+    }
+
+    @Test
+    fun allSixNewSurvivalMonstersHaveDistinctArchetypesAndAppearInWaves() {
+        val allWaveMonsters = listOf(0f, 60f, 120f, 200f)
+            .flatMap { SurvivalCatalog.wavePoolForTime(it) }
+            .toSet()
+
+        val newMonsters = listOf(
+            SurvivalEnemyKind.SilkSpider,
+            SurvivalEnemyKind.CrystalBeetle,
+            SurvivalEnemyKind.Wisp,
+            SurvivalEnemyKind.PuffBomb,
+            SurvivalEnemyKind.Grimoire,
+            SurvivalEnemyKind.Frostling,
+        )
+        for (kind in newMonsters) {
+            assertTrue("$kind must appear in Survival wave pools", kind in allWaveMonsters)
+            val arch = SurvivalCatalog.monsterArchetype(kind)
+            assertTrue("$kind baseHp > 0", arch.baseHp > 0)
+            assertTrue("$kind speed > 0", arch.speed > 0f)
+        }
+
+        assertTrue(SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.CrystalBeetle).dropsLargeXp)
+        assertTrue(SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.Wisp).ignoresObstacles)
+        assertTrue(SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.Wisp).rangedShooter)
+        assertTrue(SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.SilkSpider).lunger)
+        assertEquals(3, SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.Grimoire).rangedBurstCount)
+        assertTrue(SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.PuffBomb).explodesOnProximity)
+        assertTrue(SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.Frostling).bonusSupportDropChance > 0f)
     }
 }

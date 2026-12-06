@@ -2,7 +2,6 @@ package su.neit.vaiwu.survival
 
 import su.neit.vaiwu.combat.Element
 import su.neit.vaiwu.combat.HeroBuild
-import su.neit.vaiwu.combat.MonsterKind
 import su.neit.vaiwu.combat.SeededRng
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -28,7 +27,7 @@ class SurvivalEngine(
 ) {
     private data class EnemyState(
         val id: Int,
-        val kind: MonsterKind,
+        val kind: SurvivalEnemyKind,
         var x: Float,
         var y: Float,
         var facingLeft: Boolean,
@@ -41,7 +40,11 @@ class SurvivalEngine(
         val goldChance: Float,
         val ignoresObstacles: Boolean,
         val rangedShooter: Boolean,
+        val rangedBurstCount: Int,
         val lunger: Boolean,
+        val explodesOnProximity: Boolean,
+        val dropsLargeXp: Boolean,
+        val bonusSupportDropChance: Float,
         val isElite: Boolean,
         val isBoss: Boolean,
         var hitFlashTimer: Float = 0f,
@@ -609,17 +612,17 @@ class SurvivalEngine(
         // Scheduled milestone spawns
         if (!mimicSpawned && elapsedSec >= SurvivalCatalog.ELITE_MIMIC_TIME_SEC) {
             mimicSpawned = true
-            spawnEnemyAtRing(MonsterKind.Mimic, spawnRingMin, spawnRingMax, isElite = true, isBoss = false)
+            spawnEnemyAtRing(SurvivalEnemyKind.Mimic, spawnRingMin, spawnRingMax, isElite = true, isBoss = false)
             frameSounds.add(SurvivalSoundEvent.BossSpawn)
         }
         if (!automatonSpawned && elapsedSec >= SurvivalCatalog.MINIBOSS_AUTOMATON_TIME_SEC) {
             automatonSpawned = true
-            spawnEnemyAtRing(MonsterKind.Automaton, spawnRingMin, spawnRingMax, isElite = true, isBoss = false)
+            spawnEnemyAtRing(SurvivalEnemyKind.Automaton, spawnRingMin, spawnRingMax, isElite = true, isBoss = false)
             frameSounds.add(SurvivalSoundEvent.BossSpawn)
         }
         if (!bossSpawned && elapsedSec >= targetDurationSec) {
             bossSpawned = true
-            spawnEnemyAtRing(MonsterKind.Golem, spawnRingMin, spawnRingMax, isElite = false, isBoss = true)
+            spawnEnemyAtRing(SurvivalEnemyKind.Golem, spawnRingMin, spawnRingMax, isElite = false, isBoss = true)
             frameSounds.add(SurvivalSoundEvent.BossSpawn)
             screenShake = max(screenShake, 0.75f)
         }
@@ -641,7 +644,7 @@ class SurvivalEngine(
     }
 
     private fun spawnEnemyAtRing(
-        kind: MonsterKind,
+        kind: SurvivalEnemyKind,
         minDist: Float,
         maxDist: Float,
         isElite: Boolean,
@@ -675,7 +678,11 @@ class SurvivalEngine(
                 goldChance = arch.goldChance,
                 ignoresObstacles = arch.ignoresObstacles,
                 rangedShooter = arch.rangedShooter,
+                rangedBurstCount = arch.rangedBurstCount,
                 lunger = arch.lunger,
+                explodesOnProximity = arch.explodesOnProximity,
+                dropsLargeXp = arch.dropsLargeXp,
+                bonusSupportDropChance = arch.bonusSupportDropChance,
                 isElite = isElite,
                 isBoss = isBoss,
                 attackCooldown = if (isBoss) 3.2f else 2.2f + nextFloat(),
@@ -982,17 +989,31 @@ class SurvivalEngine(
                 continue
             }
 
-            // Boss shockwave telegraph
-            if (e.isBoss && e.telegraphActive) {
+            // Boss shockwave or PuffBomb explosion telegraph
+            if (e.telegraphActive) {
                 e.telegraphTimer -= dt
                 if (e.telegraphTimer <= 0f) {
                     e.telegraphActive = false
-                    addRingEffect(e.telegraphX, e.telegraphY, e.telegraphRadius, Element.Earth)
+                    addRingEffect(
+                        e.telegraphX,
+                        e.telegraphY,
+                        e.telegraphRadius,
+                        if (e.isBoss) Element.Earth else Element.Fire,
+                    )
                     val pDist = hypot(playerX - e.telegraphX, playerY - e.telegraphY)
                     if (pDist <= e.telegraphRadius + SurvivalCatalog.PLAYER_RADIUS) {
                         damagePlayer((e.touchDamage * 1.35f).roundToInt())
                     }
-                    screenShake = max(screenShake, 0.5f)
+                    screenShake = max(screenShake, if (e.isBoss) 0.5f else 0.35f)
+                    if (e.explodesOnProximity) {
+                        enemies.removeAt(i)
+                        i -= 1
+                        continue
+                    }
+                } else if (e.explodesOnProximity) {
+                    // Armed PuffBomb holds its position while charging explosion
+                    i -= 1
+                    continue
                 }
             }
 
@@ -1010,6 +1031,26 @@ class SurvivalEngine(
                     e.y += ny * moveSpeed * dt
                     if (nx < -0.05f) e.facingLeft = true
                     if (nx > 0.05f) e.facingLeft = false
+
+                    // PuffBomb proximity fuse arming
+                    if (e.explodesOnProximity && !e.telegraphActive && dist <= 76f) {
+                        e.telegraphActive = true
+                        e.telegraphTimer = 0.75f
+                        e.telegraphX = e.x
+                        e.telegraphY = e.y
+                        e.telegraphRadius = 72f
+                        effects.add(
+                            EffectState(
+                                id = nextEntityId++,
+                                kind = SurvivalEffectKind.BossTelegraph,
+                                x = e.telegraphX,
+                                y = e.telegraphY,
+                                radius = e.telegraphRadius,
+                                element = Element.Fire,
+                                duration = 0.75f,
+                            ),
+                        )
+                    }
 
                     // Special monster behaviors
                     e.attackCooldown -= dt
@@ -1036,16 +1077,23 @@ class SurvivalEngine(
                             }
                             e.rangedShooter && dist in 100f..320f -> {
                                 e.attackCooldown = if (e.isElite) 2.2f else 3.1f
-                                if (projectiles.size < SurvivalCatalog.MAX_PROJECTILES) {
+                                val burst = e.rangedBurstCount.coerceAtLeast(1)
+                                val baseAngle = atan2(ny, nx)
+                                val spreadStep = 0.24f
+                                val projSpeed = if (burst > 1) 175f else 210f
+                                for (shot in 0 until burst) {
+                                    if (projectiles.size >= SurvivalCatalog.MAX_PROJECTILES) break
+                                    val offset = (shot - (burst - 1) * 0.5f) * spreadStep
+                                    val ang = baseAngle + offset
                                     projectiles.add(
                                         ProjectileState(
                                             id = nextEntityId++,
                                             fromPlayer = false,
-                                            element = Element.Fire,
+                                            element = if (burst > 1) Element.Dark else Element.Fire,
                                             x = e.x,
                                             y = e.y,
-                                            vx = nx * 210f,
-                                            vy = ny * 210f,
+                                            vx = cos(ang) * projSpeed,
+                                            vy = sin(ang) * projSpeed,
                                             radius = 7f,
                                             damage = e.touchDamage,
                                             isCrit = false,
@@ -1118,8 +1166,18 @@ class SurvivalEngine(
             return
         }
 
-        spawnPickup(SurvivalPickupKind.XpGem, e.x, e.y, e.xpValue)
+        spawnPickup(
+            if (e.dropsLargeXp) SurvivalPickupKind.LargeXpGem else SurvivalPickupKind.XpGem,
+            e.x,
+            e.y,
+            e.xpValue,
+        )
         val luckBonus = hero.luck * 0.008f
+        if (e.bonusSupportDropChance > 0f && nextFloat() < e.bonusSupportDropChance) {
+            val supportKind = if (nextFloat() < 0.65f) SurvivalPickupKind.Heart else SurvivalPickupKind.Magnet
+            val supportVal = if (supportKind == SurvivalPickupKind.Heart) max(5, maxHp / 5) else 1
+            spawnPickup(supportKind, e.x - 10f, e.y + 8f, supportVal)
+        }
         if (nextFloat() < e.goldChance + luckBonus) {
             spawnPickup(SurvivalPickupKind.Coin, e.x + 10f, e.y - 6f, 1 + if (nextFloat() < 0.2f) 1 else 0)
         } else if (nextFloat() < 0.025f + luckBonus * 0.3f) {

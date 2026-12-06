@@ -1,7 +1,26 @@
 package su.neit.vaiwu.survival
 
 import su.neit.vaiwu.combat.Element
-import su.neit.vaiwu.combat.MonsterKind
+
+/** All enemy archetypes in Survival: the 10 shared RPG monsters plus 6 Survival-exclusive enemies. */
+enum class SurvivalEnemyKind(val assetFile: String) {
+    Slime("monster_slime.png"),
+    Bat("monster_bat.png"),
+    Shroom("monster_shroom.png"),
+    Fox("monster_fox.png"),
+    Ghost("monster_ghost.png"),
+    Golem("monster_golem.png"),
+    Salamander("monster_salamander.png"),
+    Moth("monster_moth.png"),
+    Mimic("monster_mimic.png"),
+    Automaton("monster_automaton.png"),
+    CrystalBeetle("survival_monster_beetle.png"),
+    Wisp("survival_monster_wisp.png"),
+    SilkSpider("survival_monster_spider.png"),
+    Grimoire("survival_monster_grimoire.png"),
+    PuffBomb("survival_monster_puff.png"),
+    Frostling("survival_monster_frostling.png"),
+}
 
 /** Auto-firing weapons available during a Survival run. */
 enum class SurvivalWeaponKind(val element: Element, val isMagic: Boolean) {
@@ -105,7 +124,7 @@ sealed interface SurvivalUpgradeOption {
 
 data class SurvivalEnemyView(
     val id: Int,
-    val kind: MonsterKind,
+    val kind: SurvivalEnemyKind,
     val x: Float,
     val y: Float,
     val facingLeft: Boolean,
@@ -210,7 +229,7 @@ data class SurvivalSnapshot(
     val pendingUpgrades: List<SurvivalUpgradeOption>,
     val bossHp: Int?,
     val bossMaxHp: Int?,
-    val bossKind: MonsterKind?,
+    val bossKind: SurvivalEnemyKind?,
     val fireAuraRadius: Float,
     val screenShake: Float,
     val enemies: List<SurvivalEnemyView>,

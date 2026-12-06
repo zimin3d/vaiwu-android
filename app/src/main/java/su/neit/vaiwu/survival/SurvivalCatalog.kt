@@ -1,6 +1,5 @@
 package su.neit.vaiwu.survival
 
-import su.neit.vaiwu.combat.MonsterKind
 import su.neit.vaiwu.combat.WeaponId
 import kotlin.math.floor
 import kotlin.math.max
@@ -74,7 +73,7 @@ object SurvivalCatalog {
     }
 
     data class MonsterArchetype(
-        val kind: MonsterKind,
+        val kind: SurvivalEnemyKind,
         val baseHp: Int,
         val baseDamage: Int,
         val speed: Float,
@@ -83,11 +82,15 @@ object SurvivalCatalog {
         val goldChance: Float,
         val ignoresObstacles: Boolean = false,
         val rangedShooter: Boolean = false,
+        val rangedBurstCount: Int = 1,
         val lunger: Boolean = false,
+        val explodesOnProximity: Boolean = false,
+        val dropsLargeXp: Boolean = false,
+        val bonusSupportDropChance: Float = 0f,
     )
 
-    fun monsterArchetype(kind: MonsterKind): MonsterArchetype = when (kind) {
-        MonsterKind.Slime -> MonsterArchetype(
+    fun monsterArchetype(kind: SurvivalEnemyKind): MonsterArchetype = when (kind) {
+        SurvivalEnemyKind.Slime -> MonsterArchetype(
             kind = kind,
             baseHp = 18,
             baseDamage = 6,
@@ -96,7 +99,7 @@ object SurvivalCatalog {
             xpValue = 3,
             goldChance = 0.14f,
         )
-        MonsterKind.Bat -> MonsterArchetype(
+        SurvivalEnemyKind.Bat -> MonsterArchetype(
             kind = kind,
             baseHp = 11,
             baseDamage = 5,
@@ -105,7 +108,7 @@ object SurvivalCatalog {
             xpValue = 2,
             goldChance = 0.10f,
         )
-        MonsterKind.Shroom -> MonsterArchetype(
+        SurvivalEnemyKind.Shroom -> MonsterArchetype(
             kind = kind,
             baseHp = 34,
             baseDamage = 8,
@@ -114,7 +117,7 @@ object SurvivalCatalog {
             xpValue = 5,
             goldChance = 0.20f,
         )
-        MonsterKind.Fox -> MonsterArchetype(
+        SurvivalEnemyKind.Fox -> MonsterArchetype(
             kind = kind,
             baseHp = 22,
             baseDamage = 8,
@@ -124,7 +127,7 @@ object SurvivalCatalog {
             goldChance = 0.18f,
             lunger = true,
         )
-        MonsterKind.Moth -> MonsterArchetype(
+        SurvivalEnemyKind.Moth -> MonsterArchetype(
             kind = kind,
             baseHp = 16,
             baseDamage = 6,
@@ -133,7 +136,7 @@ object SurvivalCatalog {
             xpValue = 4,
             goldChance = 0.16f,
         )
-        MonsterKind.Ghost -> MonsterArchetype(
+        SurvivalEnemyKind.Ghost -> MonsterArchetype(
             kind = kind,
             baseHp = 28,
             baseDamage = 9,
@@ -143,7 +146,7 @@ object SurvivalCatalog {
             goldChance = 0.22f,
             ignoresObstacles = true,
         )
-        MonsterKind.Salamander -> MonsterArchetype(
+        SurvivalEnemyKind.Salamander -> MonsterArchetype(
             kind = kind,
             baseHp = 36,
             baseDamage = 10,
@@ -153,7 +156,7 @@ object SurvivalCatalog {
             goldChance = 0.25f,
             rangedShooter = true,
         )
-        MonsterKind.Mimic -> MonsterArchetype(
+        SurvivalEnemyKind.Mimic -> MonsterArchetype(
             kind = kind,
             baseHp = 140,
             baseDamage = 13,
@@ -162,7 +165,7 @@ object SurvivalCatalog {
             xpValue = 28,
             goldChance = 1.0f,
         )
-        MonsterKind.Automaton -> MonsterArchetype(
+        SurvivalEnemyKind.Automaton -> MonsterArchetype(
             kind = kind,
             baseHp = 260,
             baseDamage = 15,
@@ -172,7 +175,7 @@ object SurvivalCatalog {
             goldChance = 1.0f,
             rangedShooter = true,
         )
-        MonsterKind.Golem -> MonsterArchetype(
+        SurvivalEnemyKind.Golem -> MonsterArchetype(
             kind = kind,
             baseHp = 520,
             baseDamage = 18,
@@ -180,6 +183,70 @@ object SurvivalCatalog {
             radius = 36f,
             xpValue = 90,
             goldChance = 1.0f,
+        )
+        // Survival-exclusive monsters
+        SurvivalEnemyKind.SilkSpider -> MonsterArchetype(
+            kind = kind,
+            baseHp = 14,
+            baseDamage = 6,
+            speed = 116f,
+            radius = 16f,
+            xpValue = 3,
+            goldChance = 0.15f,
+            lunger = true,
+        )
+        SurvivalEnemyKind.CrystalBeetle -> MonsterArchetype(
+            kind = kind,
+            baseHp = 64,
+            baseDamage = 10,
+            speed = 54f,
+            radius = 22f,
+            xpValue = 12,
+            goldChance = 0.45f,
+            dropsLargeXp = true,
+        )
+        SurvivalEnemyKind.Wisp -> MonsterArchetype(
+            kind = kind,
+            baseHp = 20,
+            baseDamage = 8,
+            speed = 92f,
+            radius = 17f,
+            xpValue = 6,
+            goldChance = 0.20f,
+            ignoresObstacles = true,
+            rangedShooter = true,
+        )
+        SurvivalEnemyKind.PuffBomb -> MonsterArchetype(
+            kind = kind,
+            baseHp = 24,
+            baseDamage = 12,
+            speed = 106f,
+            radius = 18f,
+            xpValue = 7,
+            goldChance = 0.22f,
+            explodesOnProximity = true,
+        )
+        SurvivalEnemyKind.Grimoire -> MonsterArchetype(
+            kind = kind,
+            baseHp = 44,
+            baseDamage = 11,
+            speed = 72f,
+            radius = 21f,
+            xpValue = 10,
+            goldChance = 0.30f,
+            ignoresObstacles = true,
+            rangedShooter = true,
+            rangedBurstCount = 3,
+        )
+        SurvivalEnemyKind.Frostling -> MonsterArchetype(
+            kind = kind,
+            baseHp = 88,
+            baseDamage = 13,
+            speed = 68f,
+            radius = 24f,
+            xpValue = 16,
+            goldChance = 0.40f,
+            bonusSupportDropChance = 0.18f,
         )
     }
 
@@ -199,33 +266,41 @@ object SurvivalCatalog {
     }
 
     /** Weighted monster pool active at [elapsedSec] into the run. */
-    fun wavePoolForTime(elapsedSec: Float): List<MonsterKind> = when {
+    fun wavePoolForTime(elapsedSec: Float): List<SurvivalEnemyKind> = when {
         elapsedSec < 45f -> listOf(
-            MonsterKind.Slime,
-            MonsterKind.Slime,
-            MonsterKind.Bat,
+            SurvivalEnemyKind.Slime,
+            SurvivalEnemyKind.Slime,
+            SurvivalEnemyKind.Bat,
+            SurvivalEnemyKind.SilkSpider,
         )
         elapsedSec < 105f -> listOf(
-            MonsterKind.Slime,
-            MonsterKind.Bat,
-            MonsterKind.Shroom,
-            MonsterKind.Fox,
-            MonsterKind.Moth,
+            SurvivalEnemyKind.Slime,
+            SurvivalEnemyKind.Bat,
+            SurvivalEnemyKind.SilkSpider,
+            SurvivalEnemyKind.Shroom,
+            SurvivalEnemyKind.Fox,
+            SurvivalEnemyKind.Moth,
+            SurvivalEnemyKind.CrystalBeetle,
         )
         elapsedSec < 165f -> listOf(
-            MonsterKind.Shroom,
-            MonsterKind.Fox,
-            MonsterKind.Moth,
-            MonsterKind.Ghost,
-            MonsterKind.Salamander,
+            SurvivalEnemyKind.Shroom,
+            SurvivalEnemyKind.Fox,
+            SurvivalEnemyKind.Moth,
+            SurvivalEnemyKind.Ghost,
+            SurvivalEnemyKind.Salamander,
+            SurvivalEnemyKind.CrystalBeetle,
+            SurvivalEnemyKind.Wisp,
+            SurvivalEnemyKind.PuffBomb,
         )
         else -> listOf(
-            MonsterKind.Shroom,
-            MonsterKind.Fox,
-            MonsterKind.Ghost,
-            MonsterKind.Salamander,
-            MonsterKind.Bat,
-            MonsterKind.Moth,
+            SurvivalEnemyKind.Ghost,
+            SurvivalEnemyKind.Salamander,
+            SurvivalEnemyKind.CrystalBeetle,
+            SurvivalEnemyKind.Wisp,
+            SurvivalEnemyKind.PuffBomb,
+            SurvivalEnemyKind.Grimoire,
+            SurvivalEnemyKind.Frostling,
+            SurvivalEnemyKind.Moth,
         )
     }
 
