@@ -35,6 +35,7 @@ import su.neit.vaiwu.Palette
 import su.neit.vaiwu.characterIds
 import su.neit.vaiwu.emotionIds
 import su.neit.vaiwu.loadAssetBitmap
+import su.neit.vaiwu.resolveDownloadedHeroineBedSleepFrame
 import su.neit.vaiwu.resolveDownloadedHeroineFrames
 import su.neit.vaiwu.resolveDownloadedHeroineWalkFrames
 import su.neit.vaiwu.resolveSpriteFrames
@@ -68,6 +69,7 @@ fun HomesteadCanvas(
     snapshot: HomesteadSnapshot,
     characterId: Int,
     hour: Int,
+    isSleeping: Boolean = false,
     editMode: Boolean,
     selectedPlacedId: Int?,
     placingKind: FurnitureKind?,
@@ -105,10 +107,16 @@ fun HomesteadCanvas(
         }
     }
 
+    val bedSleepAsset = remember(characterSlug, activeHeroineId) {
+        activeHeroineId?.let { resolveDownloadedHeroineBedSleepFrame(context, it) }
+            ?: HomesteadCatalog.bedSleepAssetFor(characterSlug)
+    }
+
     val assetNames = remember(characterSlug, activeHeroineId, snapshot.zone, snapshot.floorStyle) {
         buildList {
             addAll(heroIdleFrames)
             addAll(heroWalkFrames)
+            add(bedSleepAsset)
             addAll(HomesteadCatalog.allAssetFiles())
         }.distinct()
     }
@@ -244,6 +252,8 @@ fun HomesteadCanvas(
                 layout = layout,
                 snapshot = snapshot,
                 hour = hour,
+                isSleeping = isSleeping,
+                bedSleepAsset = bedSleepAsset,
                 editMode = editMode,
                 selectedPlacedId = selectedPlacedId,
                 placingKind = placingKind,
@@ -347,6 +357,8 @@ private fun DrawScope.drawHouseInterior(
     layout: CameraLayout,
     snapshot: HomesteadSnapshot,
     hour: Int,
+    isSleeping: Boolean,
+    bedSleepAsset: String,
     editMode: Boolean,
     selectedPlacedId: Int?,
     placingKind: FurnitureKind?,
@@ -563,32 +575,64 @@ private fun DrawScope.drawHouseInterior(
         )
     }
 
-    // 6. Y-sorted solid furniture + heroine
+    // 6. Y-sorted solid furniture + heroine (if sleeping in a placed bed, render tucked-in bed sprite & hide standing heroine)
     val solidItems = snapshot.placedFurniture.filter { !it.kind.walkable }
+    val sleepingBed = if (isSleeping && !editMode) {
+        solidItems.firstOrNull { it.kind == FurnitureKind.Bed }
+    } else {
+        null
+    }
     val heroSortY = snapshot.playerY
     val sortedBehind = solidItems.filter { (it.tileY + it.kind.heightTiles) <= heroSortY }.sortedBy { it.tileY + it.kind.heightTiles }
     val sortedFront = solidItems.filter { (it.tileY + it.kind.heightTiles) > heroSortY }.sortedBy { it.tileY + it.kind.heightTiles }
+
+    fun bitmapFor(item: PlacedFurniture): Bitmap? =
+        if (sleepingBed != null && item.instanceId == sleepingBed.instanceId) {
+            bitmaps[bedSleepAsset] ?: bitmaps[item.kind.assetFile]
+        } else {
+            bitmaps[item.kind.assetFile]
+        }
 
     for (item in sortedBehind) {
         val beingDragged = dragPreview?.instanceId == item.instanceId
         drawPlacedFurniture(
             layout = layout,
             item = item,
-            bmp = bitmaps[item.kind.assetFile],
+            bmp = bitmapFor(item),
             selected = editMode && item.instanceId == selectedPlacedId && !beingDragged,
             alpha = if (beingDragged) 0.30f else 1f,
         )
     }
-    drawHeroine(layout, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
+    if (sleepingBed == null) {
+        drawHeroine(layout, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
+    }
     for (item in sortedFront) {
         val beingDragged = dragPreview?.instanceId == item.instanceId
         drawPlacedFurniture(
             layout = layout,
             item = item,
-            bmp = bitmaps[item.kind.assetFile],
+            bmp = bitmapFor(item),
             selected = editMode && item.instanceId == selectedPlacedId && !beingDragged,
             alpha = if (beingDragged) 0.30f else 1f,
         )
+    }
+    if (sleepingBed != null) {
+        // Gentle glowing dream bubbles floating above the pillow while tucked in bed
+        val bx = ox + (sleepingBed.tileX + 0.85f) * tilePx
+        val by = oy + (sleepingBed.tileY + 0.15f) * tilePx
+        val phase = ((System.nanoTime() / 1_000_000_000.0) % 2.4).toFloat() / 2.4f
+        for (i in 0..2) {
+            val p = (phase + i * 0.33f) % 1f
+            val alpha = (sin(p * kotlin.math.PI).toFloat() * 0.78f).coerceIn(0f, 1f)
+            val r = tilePx * (0.07f + p * 0.08f)
+            val dx = sin((p * 2f + i) * kotlin.math.PI).toFloat() * tilePx * 0.14f
+            val dy = -p * tilePx * 0.85f
+            drawCircle(
+                color = Color(0xFFE7D6FFL).copy(alpha = alpha),
+                radius = r,
+                center = Offset(bx + dx, by + dy),
+            )
+        }
     }
 
     // 7. Live drag-and-drop ghost preview on top with GREEN / RED validity border

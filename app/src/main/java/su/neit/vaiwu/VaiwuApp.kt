@@ -394,6 +394,7 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                 characterId = pet.characterId,
                                 coins = pet.coins,
                                 hour = hour,
+                                isSleeping = pet.lifeState == LifeState.Sleeping,
                                 onEvent = viewModel::handleHomesteadEvent,
                                 onSaveState = viewModel::saveHomesteadState,
                                 onBuyFurniture = viewModel::buyHomesteadFurniture,

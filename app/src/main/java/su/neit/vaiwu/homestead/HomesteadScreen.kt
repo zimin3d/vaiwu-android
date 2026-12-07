@@ -82,6 +82,7 @@ fun HomesteadScreen(
     characterId: Int,
     coins: Int,
     hour: Int,
+    isSleeping: Boolean = false,
     onEvent: (HomesteadEvent) -> Unit,
     onSaveState: (HomesteadSaveState) -> Unit,
     onBuyFurniture: (FurnitureKind) -> Boolean,
@@ -132,6 +133,7 @@ fun HomesteadScreen(
             snapshot = snapshot,
             characterId = characterId,
             hour = hour,
+            isSleeping = isSleeping,
             editMode = editMode,
             selectedPlacedId = selectedPlacedId,
             placingKind = placingKind,
@@ -194,8 +196,14 @@ fun HomesteadScreen(
                         }
                     }
                 } else {
-                    engine.tapTile(tx, ty)
-                    snapshot = engine.snapshot()
+                    if (isSleeping && snapshot.zone == HomesteadZone.HouseInterior &&
+                        engine.furnitureHitAt(tx, ty)?.kind == FurnitureKind.Bed
+                    ) {
+                        currentOnEvent(HomesteadEvent.OpenSleep)
+                    } else {
+                        engine.tapTile(tx, ty)
+                        snapshot = engine.snapshot()
+                    }
                 }
             },
             onJoystickInput = { x, y ->

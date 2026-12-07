@@ -159,10 +159,14 @@ class HomesteadEngineTest {
         // 2x1 furniture must not balloon wildly past its 2-tile footprint
         assertTrue(FurnitureKind.Table.visualScale <= 1.05f)
         assertTrue(FurnitureKind.Fireplace.visualScale <= 1.25f)
-        // All 3 wall styles, window, and door sprites must be registered in the catalog
+        // All 3 wall styles, window, door, and 8 character sleeping-in-bed sprites must be registered
         val assets = HomesteadCatalog.allAssetFiles().toSet()
         assertTrue(HomesteadCatalog.HOUSE_WINDOW_ASSET in assets)
         assertTrue(HomesteadCatalog.HOUSE_DOOR_ASSET in assets)
         WallStyle.entries.forEach { assertTrue("${it.assetFile} missing", it.assetFile in assets) }
+        su.neit.vaiwu.characterIds.forEach { slug ->
+            val bedSleep = HomesteadCatalog.bedSleepAssetFor(slug)
+            assertTrue("$bedSleep missing from catalog", bedSleep in assets)
+        }
     }
 }

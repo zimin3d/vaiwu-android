@@ -191,6 +191,16 @@ internal fun resolveDownloadedHeroineWalkFrames(
         .map { name -> "$FILE_FRAME_PREFIX${File(spritesDir, name).absolutePath}" }
 }
 
+/** Resolves optional sleeping-in-bed sprite (`sprite_<id>_bed_sleep.png`) inside a downloaded heroine/outfit pack. */
+internal fun resolveDownloadedHeroineBedSleepFrame(
+    context: Context,
+    heroineId: String,
+): String? {
+    val spritesDir = HeroineStore(context).spritesDir(heroineId) ?: return null
+    val file = File(spritesDir, "sprite_${heroineId}_bed_sleep.png")
+    return if (file.isFile) "$FILE_FRAME_PREFIX${file.absolutePath}" else null
+}
+
 /**
  * Renders the active pet's sprite for [characterId] and [emotionId].
  *

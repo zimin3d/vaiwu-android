@@ -1,5 +1,7 @@
 package su.neit.vaiwu.homestead
 
+import su.neit.vaiwu.characterIds
+
 /**
  * Static geometry, starter furnishings, and exterior yard layout for Homestead.
  */
@@ -158,6 +160,9 @@ object HomesteadCatalog {
         return (h % 5) == 0
     }
 
+    /** Returns the sleeping-in-bed sprite filename for a built-in character [characterSlug]. */
+    fun bedSleepAssetFor(characterSlug: String): String = "sprite_${characterSlug}_bed_sleep.png"
+
     /** All required Homestead-specific asset filenames for [AssetCatalogTest]. */
     fun allAssetFiles(): List<String> = buildList {
         add(YARD_GRASS_ASSET)
@@ -169,5 +174,6 @@ object HomesteadCatalog {
         WallStyle.entries.forEach { add(it.assetFile) }
         FurnitureKind.entries.forEach { add(it.assetFile) }
         yardProps.forEach { add(it.assetFile) }
+        characterIds.forEach { add(bedSleepAssetFor(it)) }
     }.distinct()
 }
