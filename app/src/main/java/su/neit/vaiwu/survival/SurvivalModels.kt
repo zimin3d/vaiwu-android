@@ -101,6 +101,7 @@ enum class SurvivalEnemyKind(val assetFile: String) {
     Grimoire("survival_monster_grimoire.png"),
     PuffBomb("survival_monster_puff.png"),
     Frostling("survival_monster_frostling.png"),
+    SnapPlant("survival_monster_snapplant.png"),
 }
 
 /** Auto-firing weapons available during a Survival run. */

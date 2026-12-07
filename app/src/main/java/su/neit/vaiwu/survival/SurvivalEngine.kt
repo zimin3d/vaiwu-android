@@ -47,6 +47,7 @@ class SurvivalEngine(
         val explodesOnProximity: Boolean,
         val dropsLargeXp: Boolean,
         val bonusSupportDropChance: Float,
+        val stationary: Boolean,
         val isElite: Boolean,
         val isBoss: Boolean,
         var hitFlashTimer: Float = 0f,
@@ -712,6 +713,7 @@ class SurvivalEngine(
                 explodesOnProximity = arch.explodesOnProximity,
                 dropsLargeXp = arch.dropsLargeXp,
                 bonusSupportDropChance = arch.bonusSupportDropChance,
+                stationary = arch.stationary,
                 isElite = isElite,
                 isBoss = isBoss,
                 attackCooldown = if (isBoss) 3.2f else 2.2f + nextFloat(),
@@ -1126,9 +1128,11 @@ class SurvivalEngine(
                 } else {
                     val nx = dx / dist
                     val ny = dy / dist
-                    val moveSpeed = e.speed * slowFactor
-                    e.x += nx * moveSpeed * dt
-                    e.y += ny * moveSpeed * dt
+                    if (!e.stationary) {
+                        val moveSpeed = e.speed * slowFactor
+                        e.x += nx * moveSpeed * dt
+                        e.y += ny * moveSpeed * dt
+                    }
                     if (nx < -0.05f) e.facingLeft = true
                     if (nx > 0.05f) e.facingLeft = false
 
@@ -1175,12 +1179,12 @@ class SurvivalEngine(
                                     ),
                                 )
                             }
-                            e.rangedShooter && dist in 100f..320f -> {
-                                e.attackCooldown = if (e.isElite) 2.2f else 3.1f
+                            e.rangedShooter && dist in (if (e.stationary) 48f..360f else 100f..320f) -> {
+                                e.attackCooldown = if (e.isElite) 2.2f else if (e.stationary) 2.6f else 3.1f
                                 val burst = e.rangedBurstCount.coerceAtLeast(1)
                                 val baseAngle = atan2(ny, nx)
                                 val spreadStep = 0.24f
-                                val projSpeed = if (burst > 1) 175f else 210f
+                                val projSpeed = if (burst > 1) 175f else if (e.stationary) 195f else 210f
                                 for (shot in 0 until burst) {
                                     if (projectiles.size >= SurvivalCatalog.MAX_PROJECTILES) break
                                     val offset = (shot - (burst - 1) * 0.5f) * spreadStep
@@ -1189,7 +1193,11 @@ class SurvivalEngine(
                                         ProjectileState(
                                             id = nextEntityId++,
                                             fromPlayer = false,
-                                            element = if (burst > 1) Element.Dark else Element.Fire,
+                                            element = when {
+                                                e.stationary -> Element.Earth
+                                                burst > 1 -> Element.Dark
+                                                else -> Element.Fire
+                                            },
                                             x = e.x,
                                             y = e.y,
                                             vx = cos(ang) * projSpeed,
@@ -1213,26 +1221,28 @@ class SurvivalEngine(
                     }
                 }
 
-                // Soft separation from neighbors so swarms don't collapse into one pixel.
-                spatialGrid.queryCircle(e.x, e.y, e.radius * 2f) { otherIdx ->
-                    val other = enemies.getOrNull(otherIdx) ?: return@queryCircle
-                    if (other.id == e.id) return@queryCircle
-                    val sdx = e.x - other.x
-                    val sdy = e.y - other.y
-                    val minSep = e.radius + other.radius
-                    val dSq = sdx * sdx + sdy * sdy
-                    if (dSq > 0.01f && dSq < minSep * minSep) {
-                        val d = hypot(sdx, sdy)
-                        val push = (minSep - d) * 0.28f
-                        e.x += (sdx / d) * push
-                        e.y += (sdy / d) * push
+                // Soft separation from neighbors so swarms don't collapse into one pixel (rooted plants never move).
+                if (!e.stationary) {
+                    spatialGrid.queryCircle(e.x, e.y, e.radius * 2f) { otherIdx ->
+                        val other = enemies.getOrNull(otherIdx) ?: return@queryCircle
+                        if (other.id == e.id) return@queryCircle
+                        val sdx = e.x - other.x
+                        val sdy = e.y - other.y
+                        val minSep = e.radius + other.radius
+                        val dSq = sdx * sdx + sdy * sdy
+                        if (dSq > 0.01f && dSq < minSep * minSep) {
+                            val d = hypot(sdx, sdy)
+                            val push = (minSep - d) * 0.28f
+                            e.x += (sdx / d) * push
+                            e.y += (sdy / d) * push
+                        }
                     }
-                }
 
-                if (!e.ignoresObstacles) {
-                    resolveObstacleCollisions(e.x, e.y, e.radius) { rx, ry ->
-                        e.x = rx
-                        e.y = ry
+                    if (!e.ignoresObstacles) {
+                        resolveObstacleCollisions(e.x, e.y, e.radius) { rx, ry ->
+                            e.x = rx
+                            e.y = ry
+                        }
                     }
                 }
             }
@@ -1499,7 +1509,7 @@ class SurvivalEngine(
     ) {
         enemy.hp -= damage
         enemy.hitFlashTimer = 0.12f
-        if (knockback > 0f && !enemy.isBoss) {
+        if (knockback > 0f && !enemy.isBoss && !enemy.stationary) {
             val dx = enemy.x - knockbackFromX
             val dy = enemy.y - knockbackFromY
             val dist = hypot(dx, dy).coerceAtLeast(0.001f)

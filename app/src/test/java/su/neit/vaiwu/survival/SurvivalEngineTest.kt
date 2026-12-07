@@ -454,4 +454,14 @@ class SurvivalEngineTest {
         val mid = featherFloorOverlayAlpha(0.85f, 0.5f)
         assertTrue("Edge feathering should smoothly interpolate (got $mid)", mid in 0.05f..0.95f)
     }
+
+    @Test
+    fun snapPlantEnemyIsStationaryAndInWavePools() {
+        val arch = SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.SnapPlant)
+        assertTrue("SnapPlant must be rooted/stationary", arch.stationary)
+        assertEquals(0f, arch.speed, 0.001f)
+        assertTrue("SnapPlant should spit ranged projectiles", arch.rangedShooter)
+        assertTrue("SnapPlant should appear in early wave pool", SurvivalEnemyKind.SnapPlant in SurvivalCatalog.wavePoolForTime(10f))
+        assertTrue("SnapPlant should appear in late wave pool", SurvivalEnemyKind.SnapPlant in SurvivalCatalog.wavePoolForTime(180f))
+    }
 }

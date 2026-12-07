@@ -96,6 +96,7 @@ object SurvivalCatalog {
         val explodesOnProximity: Boolean = false,
         val dropsLargeXp: Boolean = false,
         val bonusSupportDropChance: Float = 0f,
+        val stationary: Boolean = false,
     )
 
     fun monsterArchetype(kind: SurvivalEnemyKind): MonsterArchetype = when (kind) {
@@ -257,6 +258,18 @@ object SurvivalCatalog {
             goldChance = 0.40f,
             bonusSupportDropChance = 0.18f,
         )
+        SurvivalEnemyKind.SnapPlant -> MonsterArchetype(
+            kind = kind,
+            baseHp = 48,
+            baseDamage = 10,
+            speed = 0f,
+            radius = 22f,
+            xpValue = 9,
+            goldChance = 0.28f,
+            rangedShooter = true,
+            rangedBurstCount = 1,
+            stationary = true,
+        )
     }
 
     /** Scales a monster's HP by pet RPG level and elapsed run time. */
@@ -281,6 +294,7 @@ object SurvivalCatalog {
             SurvivalEnemyKind.Slime,
             SurvivalEnemyKind.Bat,
             SurvivalEnemyKind.SilkSpider,
+            SurvivalEnemyKind.SnapPlant,
         )
         elapsedSec < 105f -> listOf(
             SurvivalEnemyKind.Slime,
@@ -290,6 +304,7 @@ object SurvivalCatalog {
             SurvivalEnemyKind.Fox,
             SurvivalEnemyKind.Moth,
             SurvivalEnemyKind.CrystalBeetle,
+            SurvivalEnemyKind.SnapPlant,
         )
         elapsedSec < 165f -> listOf(
             SurvivalEnemyKind.Shroom,
@@ -300,6 +315,7 @@ object SurvivalCatalog {
             SurvivalEnemyKind.CrystalBeetle,
             SurvivalEnemyKind.Wisp,
             SurvivalEnemyKind.PuffBomb,
+            SurvivalEnemyKind.SnapPlant,
         )
         else -> listOf(
             SurvivalEnemyKind.Ghost,
@@ -310,6 +326,7 @@ object SurvivalCatalog {
             SurvivalEnemyKind.Grimoire,
             SurvivalEnemyKind.Frostling,
             SurvivalEnemyKind.Moth,
+            SurvivalEnemyKind.SnapPlant,
         )
     }
 
