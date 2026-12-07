@@ -270,7 +270,27 @@ object SurvivalCatalog {
             rangedBurstCount = 1,
             stationary = true,
         )
+        SurvivalEnemyKind.AbyssDragon -> MonsterArchetype(
+            kind = kind,
+            baseHp = 1150,
+            baseDamage = 22,
+            speed = 86f,
+            radius = 38f,
+            xpValue = 90,
+            goldChance = 1.0f,
+            ignoresObstacles = true,
+            rangedShooter = true,
+            rangedBurstCount = 5,
+        )
     }
+
+    /** Selects the final boss archetype for a given [mode] and [mapKind]. */
+    fun finalBossFor(mode: SurvivalMode, mapKind: SurvivalMapKind): SurvivalEnemyKind =
+        if (mode.forceAbyssBoss || mapKind == SurvivalMapKind.TwilightForest) {
+            SurvivalEnemyKind.AbyssDragon
+        } else {
+            SurvivalEnemyKind.Golem
+        }
 
     /** Scales a monster's HP by pet RPG level and elapsed run time. */
     fun scaledMonsterHp(baseHp: Int, heroLevel: Int, elapsedSec: Float, eliteMultiplier: Float = 1f): Int {

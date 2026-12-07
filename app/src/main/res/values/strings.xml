@@ -621,6 +621,8 @@
     <string name="survival_hud_hp">HP %1$d/%2$d</string>
     <string name="survival_pause_short">II</string>
     <string name="survival_boss_bar">Босс Голем: %1$d / %2$d</string>
+    <string name="survival_boss_bar_dragon">Босс Дракон Бездны: %1$d / %2$d</string>
+    <string name="survival_boss_bar_dragon_enraged">Дракон Бездны · ЯРОСТЬ! %1$d / %2$d</string>
     <string name="survival_potion_short">HP</string>
     <string name="survival_skill_short">Навык</string>
     <string name="survival_levelup_title">Уровень %1$d!</string>
@@ -716,8 +718,11 @@
     <string name="survival_lobby_start">Начать забег</string>
 
     <string name="survival_mode_classic_title">Классическое выживание</string>
-    <string name="survival_mode_classic_desc">3:30 мин · нарастающие волны монстров, 2 элиты и финальный босс.</string>
-    <string name="survival_mode_classic_badge">3:30 · Босс</string>
+    <string name="survival_mode_classic_desc">4:00 мин · нарастающие волны монстров, 2 элиты и босс биома.</string>
+    <string name="survival_mode_classic_badge">4:00 · Босс</string>
+    <string name="survival_mode_nightmare_title">Кошмар Бездны</string>
+    <string name="survival_mode_nightmare_desc">Усиленные волны (+35% HP, +25% урона), двухфазный Дракон Бездны и +50% к наградам.</string>
+    <string name="survival_mode_nightmare_badge">Сложно · +50%</string>
 
     <string name="survival_map_ruins_title">Каменные руины</string>
     <string name="survival_map_ruins_desc">Тёмная брусчатка, мох, рунные плиты, факельные чаши, арки и колонны.</string>

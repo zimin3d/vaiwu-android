@@ -5,8 +5,19 @@ import su.neit.vaiwu.combat.Element
 /** Playable Survival game modes shown in the pre-run lobby (extensible for future modes). */
 enum class SurvivalMode(
     val targetDurationSec: Float = SurvivalCatalog.TARGET_DURATION_SEC,
+    val enemyHpMultiplier: Float = 1f,
+    val enemyDamageMultiplier: Float = 1f,
+    val rewardMultiplier: Float = 1f,
+    val forceAbyssBoss: Boolean = false,
 ) {
     Classic(targetDurationSec = SurvivalCatalog.TARGET_DURATION_SEC),
+    Nightmare(
+        targetDurationSec = SurvivalCatalog.TARGET_DURATION_SEC,
+        enemyHpMultiplier = 1.35f,
+        enemyDamageMultiplier = 1.25f,
+        rewardMultiplier = 1.5f,
+        forceAbyssBoss = true,
+    ),
 }
 
 /** Obstacle archetypes with distinct collision footprints and visual proportions (e.g. tall trees). */
@@ -102,6 +113,7 @@ enum class SurvivalEnemyKind(val assetFile: String) {
     PuffBomb("survival_monster_puff.png"),
     Frostling("survival_monster_frostling.png"),
     SnapPlant("survival_monster_snapplant.png"),
+    AbyssDragon("survival_monster_dragon.png"),
 }
 
 /** Auto-firing weapons available during a Survival run. */

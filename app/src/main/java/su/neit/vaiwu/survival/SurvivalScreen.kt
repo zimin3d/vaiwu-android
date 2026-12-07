@@ -395,8 +395,16 @@ private fun SurvivalTopHud(
                     .background(Color(Palette.Background).copy(alpha = 0.75f))
                     .padding(horizontal = VaiwuSpacing.medium, vertical = 4.dp),
             ) {
+                val bossLabel = when {
+                    snapshot.bossKind == SurvivalEnemyKind.AbyssDragon && bossHp <= bossMaxHp / 2 ->
+                        stringResource(R.string.survival_boss_bar_dragon_enraged, bossHp, bossMaxHp)
+                    snapshot.bossKind == SurvivalEnemyKind.AbyssDragon ->
+                        stringResource(R.string.survival_boss_bar_dragon, bossHp, bossMaxHp)
+                    else ->
+                        stringResource(R.string.survival_boss_bar, bossHp, bossMaxHp)
+                }
                 Text(
-                    text = stringResource(R.string.survival_boss_bar, bossHp, bossMaxHp),
+                    text = bossLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(Palette.Danger),
                     fontWeight = FontWeight.Bold,

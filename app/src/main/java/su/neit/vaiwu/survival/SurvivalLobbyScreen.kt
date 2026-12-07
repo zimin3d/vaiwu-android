@@ -343,14 +343,17 @@ private fun SurvivalMapCard(
 
 private fun modeTitleRes(mode: SurvivalMode): Int = when (mode) {
     SurvivalMode.Classic -> R.string.survival_mode_classic_title
+    SurvivalMode.Nightmare -> R.string.survival_mode_nightmare_title
 }
 
 private fun modeDescRes(mode: SurvivalMode): Int = when (mode) {
     SurvivalMode.Classic -> R.string.survival_mode_classic_desc
+    SurvivalMode.Nightmare -> R.string.survival_mode_nightmare_desc
 }
 
 private fun modeBadgeRes(mode: SurvivalMode): Int = when (mode) {
     SurvivalMode.Classic -> R.string.survival_mode_classic_badge
+    SurvivalMode.Nightmare -> R.string.survival_mode_nightmare_badge
 }
 
 private fun mapTitleRes(map: SurvivalMapKind): Int = when (map) {

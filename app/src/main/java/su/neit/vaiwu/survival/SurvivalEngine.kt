@@ -63,6 +63,8 @@ class SurvivalEngine(
         var telegraphX: Float = 0f,
         var telegraphY: Float = 0f,
         var telegraphRadius: Float = 0f,
+        var bossPatternIndex: Int = 0,
+        var bossEnraged: Boolean = false,
     )
 
     private data class ProjectileState(
@@ -370,9 +372,9 @@ class SurvivalEngine(
         val timeXp = (survivalMinutes * 14f).roundToInt()
         val killXp = (kills * 0.6f).roundToInt()
         val victoryBonusXp = if (victory) 35 + hero.level * 6 else 0
-        val totalPetXp = max(0, timeXp + killXp + bonusPetXp + victoryBonusXp)
+        val totalPetXp = (max(0, timeXp + killXp + bonusPetXp + victoryBonusXp) * mode.rewardMultiplier).roundToInt()
         val victoryBonusCoins = if (victory) 20 + hero.level * 4 else 0
-        val totalCoins = coinsCollected + victoryBonusCoins
+        val totalCoins = ((coinsCollected + victoryBonusCoins) * mode.rewardMultiplier).roundToInt()
         return SurvivalResult(
             victory = victory,
             elapsedSec = elapsedSec,
@@ -652,7 +654,8 @@ class SurvivalEngine(
         }
         if (!bossSpawned && elapsedSec >= targetDurationSec) {
             bossSpawned = true
-            spawnEnemyAtRing(SurvivalEnemyKind.Golem, spawnRingMin, spawnRingMax, isElite = false, isBoss = true)
+            val bossKind = SurvivalCatalog.finalBossFor(mode, mapKind)
+            spawnEnemyAtRing(bossKind, spawnRingMin, spawnRingMax, isElite = false, isBoss = true)
             frameSounds.add(SurvivalSoundEvent.BossSpawn)
             screenShake = max(screenShake, 0.75f)
         }
@@ -691,9 +694,9 @@ class SurvivalEngine(
             isBoss -> 1.15f
             isElite -> 1.10f
             else -> 1f
-        }
+        } * mode.enemyHpMultiplier
         val maxEnemyHp = SurvivalCatalog.scaledMonsterHp(arch.baseHp, hero.level, elapsedSec, mult)
-        val dmg = SurvivalCatalog.scaledMonsterDamage(arch.baseDamage, hero.level, elapsedSec)
+        val dmg = max(2, (SurvivalCatalog.scaledMonsterDamage(arch.baseDamage, hero.level, elapsedSec) * mode.enemyDamageMultiplier).roundToInt())
         enemies.add(
             EnemyState(
                 id = nextEntityId++,
@@ -1121,6 +1124,18 @@ class SurvivalEngine(
                 }
             }
 
+            // AbyssDragon Phase 2 enrage at <= 50% HP: faster movement/attacks + shockwave + Wisp escorts
+            if (e.isBoss && e.kind == SurvivalEnemyKind.AbyssDragon && !e.bossEnraged && e.hp <= e.maxHp / 2) {
+                e.bossEnraged = true
+                screenShake = max(screenShake, 0.85f)
+                addRingEffect(e.x, e.y, 120f, Element.Dark)
+                frameSounds.add(SurvivalSoundEvent.BossSpawn)
+                if (enemies.size < SurvivalCatalog.MAX_ENEMIES - 2) {
+                    spawnEnemyAtRing(SurvivalEnemyKind.Wisp, 160f, 240f, isElite = false, isBoss = false)
+                    spawnEnemyAtRing(SurvivalEnemyKind.Wisp, 160f, 240f, isElite = false, isBoss = false)
+                }
+            }
+
             if (e.stunTimer <= 0f) {
                 val slowFactor = if (e.slowTimer > 0f) 0.45f else 1f
                 if (e.lungeTimer > 0f) {
@@ -1131,7 +1146,8 @@ class SurvivalEngine(
                     val nx = dx / dist
                     val ny = dy / dist
                     if (!e.stationary) {
-                        val moveSpeed = e.speed * slowFactor
+                        val enrageBoost = if (e.bossEnraged) 1.25f else 1f
+                        val moveSpeed = e.speed * slowFactor * enrageBoost
                         e.x += nx * moveSpeed * dt
                         e.y += ny * moveSpeed * dt
                     }
@@ -1162,6 +1178,67 @@ class SurvivalEngine(
                     e.attackCooldown -= dt
                     if (e.attackCooldown <= 0f) {
                         when {
+                            e.isBoss && e.kind == SurvivalEnemyKind.AbyssDragon -> {
+                                val enraged = e.bossEnraged
+                                e.attackCooldown = if (enraged) 2.1f else 3.1f
+                                when (e.bossPatternIndex % 3) {
+                                    0 -> {
+                                        // Pattern 0: 360-degree Flame Ring Nova (8 bolts, 12 when enraged)
+                                        val ringCount = if (enraged) 12 else 8
+                                        val projSpeed = if (enraged) 215f else 185f
+                                        val baseAng = atan2(ny, nx)
+                                        for (k in 0 until ringCount) {
+                                            if (projectiles.size >= SurvivalCatalog.MAX_PROJECTILES) break
+                                            val ang = baseAng + (2f * PI.toFloat() * k) / ringCount
+                                            projectiles.add(
+                                                ProjectileState(
+                                                    id = nextEntityId++,
+                                                    fromPlayer = false,
+                                                    element = if (k % 2 == 0) Element.Dark else Element.Fire,
+                                                    x = e.x,
+                                                    y = e.y,
+                                                    vx = cos(ang) * projSpeed,
+                                                    vy = sin(ang) * projSpeed,
+                                                    radius = 8f,
+                                                    damage = e.touchDamage,
+                                                    isCrit = false,
+                                                    pierceLeft = 1,
+                                                    lifeLeft = 2.4f,
+                                                ),
+                                            )
+                                        }
+                                        addRingEffect(e.x, e.y, 70f, Element.Dark)
+                                    }
+                                    1 -> {
+                                        // Pattern 1: Abyssal Meteor Slam (large telegraphed AoE at heroine)
+                                        val fuse = if (enraged) 0.85f else 1.05f
+                                        e.telegraphActive = true
+                                        e.telegraphTimer = fuse
+                                        e.telegraphX = playerX
+                                        e.telegraphY = playerY
+                                        e.telegraphRadius = if (enraged) 114f else 102f
+                                        effects.add(
+                                            EffectState(
+                                                id = nextEntityId++,
+                                                kind = SurvivalEffectKind.BossTelegraph,
+                                                x = e.telegraphX,
+                                                y = e.telegraphY,
+                                                radius = e.telegraphRadius,
+                                                element = Element.Dark,
+                                                duration = fuse,
+                                            ),
+                                        )
+                                    }
+                                    else -> {
+                                        // Pattern 2: Dragon Swoop Dash toward heroine
+                                        e.lungeTimer = 0.42f
+                                        val dashSpeed = e.speed * (if (enraged) 3.1f else 2.7f)
+                                        e.lungeVx = nx * dashSpeed
+                                        e.lungeVy = ny * dashSpeed
+                                    }
+                                }
+                                e.bossPatternIndex += 1
+                            }
                             e.isBoss && dist < 240f -> {
                                 e.attackCooldown = 4.2f
                                 e.telegraphActive = true

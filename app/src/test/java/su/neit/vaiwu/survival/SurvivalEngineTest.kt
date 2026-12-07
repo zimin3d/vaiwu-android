@@ -464,4 +464,32 @@ class SurvivalEngineTest {
         assertTrue("SnapPlant should appear in wave 2 pool", SurvivalEnemyKind.SnapPlant in SurvivalCatalog.wavePoolForTime(60f))
         assertTrue("SnapPlant should appear in late wave pool", SurvivalEnemyKind.SnapPlant in SurvivalCatalog.wavePoolForTime(180f))
     }
+
+    @Test
+    fun abyssDragonIsTougherThanGolemAndSpawnsInNightmareAndForest() {
+        val golem = SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.Golem)
+        val dragon = SurvivalCatalog.monsterArchetype(SurvivalEnemyKind.AbyssDragon)
+        assertTrue("AbyssDragon HP must exceed Golem HP", dragon.baseHp > golem.baseHp * 2)
+        assertTrue("AbyssDragon damage must exceed Golem damage", dragon.baseDamage > golem.baseDamage)
+        assertTrue("AbyssDragon speed must exceed Golem speed", dragon.speed > golem.speed)
+        assertTrue("AbyssDragon should fly over obstacles", dragon.ignoresObstacles)
+
+        assertEquals(SurvivalEnemyKind.Golem, SurvivalCatalog.finalBossFor(SurvivalMode.Classic, SurvivalMapKind.StoneRuins))
+        assertEquals(SurvivalEnemyKind.AbyssDragon, SurvivalCatalog.finalBossFor(SurvivalMode.Classic, SurvivalMapKind.TwilightForest))
+        assertEquals(SurvivalEnemyKind.AbyssDragon, SurvivalCatalog.finalBossFor(SurvivalMode.Nightmare, SurvivalMapKind.StoneRuins))
+
+        val engine = SurvivalEngine(
+            hero = testHero(level = 5),
+            seed = 77L,
+            mode = SurvivalMode.Nightmare,
+            mapKind = SurvivalMapKind.StoneRuins,
+            targetDurationSec = 0.2f,
+        )
+        for (i in 0 until 10) {
+            engine.step(0.05f, 0f, 0f)
+        }
+        val snap = engine.snapshot()
+        assertEquals(SurvivalEnemyKind.AbyssDragon, snap.bossKind)
+        assertNotNull(snap.bossMaxHp)
+    }
 }
