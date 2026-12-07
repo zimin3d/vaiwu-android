@@ -260,8 +260,8 @@ object SurvivalCatalog {
         )
         SurvivalEnemyKind.SnapPlant -> MonsterArchetype(
             kind = kind,
-            baseHp = 48,
-            baseDamage = 10,
+            baseHp = 36,
+            baseDamage = 9,
             speed = 0f,
             radius = 22f,
             xpValue = 9,
@@ -294,7 +294,6 @@ object SurvivalCatalog {
             SurvivalEnemyKind.Slime,
             SurvivalEnemyKind.Bat,
             SurvivalEnemyKind.SilkSpider,
-            SurvivalEnemyKind.SnapPlant,
         )
         elapsedSec < 105f -> listOf(
             SurvivalEnemyKind.Slime,

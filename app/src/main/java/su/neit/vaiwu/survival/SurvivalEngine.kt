@@ -682,7 +682,9 @@ class SurvivalEngine(
     ) {
         val arch = SurvivalCatalog.monsterArchetype(kind)
         val angle = nextFloat() * (2f * PI.toFloat())
-        val dist = minDist + nextFloat() * (maxDist - minDist)
+        val effectiveMin = if (arch.stationary) min(minDist, 230f) else minDist
+        val effectiveMax = if (arch.stationary) min(maxDist, 330f).coerceAtLeast(effectiveMin + 40f) else maxDist
+        val dist = effectiveMin + nextFloat() * (effectiveMax - effectiveMin)
         val x = playerX + cos(angle) * dist
         val y = playerY + sin(angle) * dist
         val mult = when {
