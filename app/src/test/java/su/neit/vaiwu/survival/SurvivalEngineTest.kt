@@ -444,4 +444,14 @@ class SurvivalEngineTest {
         val forest = wavs[SurvivalMapKind.TwilightForest]!!
         assertFalse("StoneRuins and TwilightForest themes must differ", ruins.contentEquals(forest))
     }
+
+    @Test
+    fun featheredFloorOverlayAlphaIsOpaqueAtCenterAndTransparentAtEdges() {
+        assertEquals(1f, featherFloorOverlayAlpha(0.5f, 0.5f), 0.001f)
+        assertEquals(0f, featherFloorOverlayAlpha(0f, 0f), 0.001f)
+        assertEquals(0f, featherFloorOverlayAlpha(1f, 0.5f), 0.001f)
+        assertEquals(0f, featherFloorOverlayAlpha(0.5f, 0f), 0.001f)
+        val mid = featherFloorOverlayAlpha(0.85f, 0.5f)
+        assertTrue("Edge feathering should smoothly interpolate (got $mid)", mid in 0.05f..0.95f)
+    }
 }

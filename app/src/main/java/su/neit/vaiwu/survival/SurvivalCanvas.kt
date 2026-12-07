@@ -156,6 +156,19 @@ fun SurvivalCanvas(
         }
     }
 
+    val floorBitmaps = snapshot.mapKind.floorTiles.map { bitmaps[it] }
+    val featheredFloorImages = remember(snapshot.mapKind, floorBitmaps) {
+        floorBitmaps.mapIndexed { idx, bmp ->
+            if (bmp == null) {
+                null
+            } else if (idx == 0) {
+                bmp.asImageBitmap()
+            } else {
+                createFeatheredFloorBitmap(bmp).asImageBitmap()
+            }
+        }
+    }
+
     Canvas(
         modifier = modifier
             .fillMaxSize()
@@ -222,15 +235,14 @@ fun SurvivalCanvas(
             centerY + (wy - camY) * worldScale,
         )
 
-        // 1. Infinite multi-texture tiled arena ground
-        val floorBitmaps = snapshot.mapKind.floorTiles.map { bitmaps[it] }
+        // 1. Infinite multi-texture tiled arena ground with soft radial-feathered variant overlays
         drawInfiniteFloor(
             camX = camX,
             camY = camY,
             centerX = centerX,
             centerY = centerY,
             worldScale = worldScale,
-            floorTiles = floorBitmaps,
+            floorImages = featheredFloorImages,
             fallbackTileA = Color(snapshot.mapKind.fallbackTileA),
             fallbackTileB = Color(snapshot.mapKind.fallbackTileB),
             worldSeed = snapshot.worldSeed,
@@ -606,13 +618,45 @@ private fun computeWorldScale(widthPx: Float, heightPx: Float): Float {
     return (shortSide / 460f).coerceIn(0.85f, 2.2f)
 }
 
+/**
+ * Smooth radial alpha falloff `[0f..1f]` for secondary arena floor overlays so
+ * biome patches (clover, forest earth, moss, runes) melt softly into the base
+ * tile with zero harsh square grid seams.
+ */
+internal fun featherFloorOverlayAlpha(u: Float, v: Float): Float {
+    val dx = (u - 0.5f) * 2f
+    val dy = (v - 0.5f) * 2f
+    val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+    val t = ((1f - dist) / 0.52f).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+private fun createFeatheredFloorBitmap(src: Bitmap): Bitmap {
+    val w = src.width
+    val h = src.height
+    val pixels = IntArray(w * h)
+    src.getPixels(pixels, 0, w, 0, 0, w, h)
+    for (y in 0 until h) {
+        val v = (y + 0.5f) / h
+        val row = y * w
+        for (x in 0 until w) {
+            val u = (x + 0.5f) / w
+            val a = (featherFloorOverlayAlpha(u, v) * 255f).roundToInt().coerceIn(0, 255)
+            pixels[row + x] = (a shl 24) or (pixels[row + x] and 0x00FFFFFF)
+        }
+    }
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+        setPixels(pixels, 0, w, 0, 0, w, h)
+    }
+}
+
 private fun DrawScope.drawInfiniteFloor(
     camX: Float,
     camY: Float,
     centerX: Float,
     centerY: Float,
     worldScale: Float,
-    floorTiles: List<Bitmap?>,
+    floorImages: List<androidx.compose.ui.graphics.ImageBitmap?>,
     fallbackTileA: Color,
     fallbackTileB: Color,
     worldSeed: Long,
@@ -623,20 +667,18 @@ private fun DrawScope.drawInfiniteFloor(
     val minTy = floor((camY - centerY / worldScale) / WORLD_TILE_SIZE).toInt() - 1
     val maxTy = floor((camY + (size.height - centerY) / worldScale) / WORLD_TILE_SIZE).toInt() + 1
 
-    val tileImages = floorTiles.map { it?.asImageBitmap() }
-    val primaryImg = tileImages.firstOrNull { it != null }
+    val primaryImg = floorImages.firstOrNull { it != null }
     val tileDrawSize = IntSize(tilePx.roundToInt() + 2, tilePx.roundToInt() + 2)
     val gridLine = Color(Palette.OutlineMuted).copy(alpha = 0.14f)
 
+    // Pass 1: seamless primary ground layer across every visible tile
     for (ty in minTy..maxTy) {
         val screenY = centerY + (ty * WORLD_TILE_SIZE - camY) * worldScale
         for (tx in minTx..maxTx) {
             val screenX = centerX + (tx * WORLD_TILE_SIZE - camX) * worldScale
-            val variantIdx = SurvivalCatalog.floorTileVariant(tx, ty, worldSeed, tileImages.size)
-            val tileImg = tileImages.getOrNull(variantIdx) ?: primaryImg
-            if (tileImg != null) {
+            if (primaryImg != null) {
                 drawImage(
-                    image = tileImg,
+                    image = primaryImg,
                     dstOffset = IntOffset(screenX.roundToInt(), screenY.roundToInt()),
                     dstSize = tileDrawSize,
                 )
@@ -652,6 +694,27 @@ private fun DrawScope.drawInfiniteFloor(
                     topLeft = Offset(screenX, screenY),
                     size = Size(tilePx, tilePx),
                     style = Stroke(width = 1f),
+                )
+            }
+        }
+    }
+
+    // Pass 2: soft oversized radial-feathered variant patches (clover, forest earth, moss, runes)
+    if (floorImages.size > 1 && primaryImg != null) {
+        val overPx = (tilePx * 1.32f).roundToInt()
+        val overSize = IntSize(overPx, overPx)
+        val overPad = (overPx - tilePx) * 0.5f
+        for (ty in minTy..maxTy) {
+            val screenY = centerY + (ty * WORLD_TILE_SIZE - camY) * worldScale
+            for (tx in minTx..maxTx) {
+                val variantIdx = SurvivalCatalog.floorTileVariant(tx, ty, worldSeed, floorImages.size)
+                if (variantIdx <= 0) continue
+                val overlayImg = floorImages.getOrNull(variantIdx) ?: continue
+                val screenX = centerX + (tx * WORLD_TILE_SIZE - camX) * worldScale
+                drawImage(
+                    image = overlayImg,
+                    dstOffset = IntOffset((screenX - overPad).roundToInt(), (screenY - overPad).roundToInt()),
+                    dstSize = overSize,
                 )
             }
         }
