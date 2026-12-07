@@ -414,9 +414,11 @@ class SurvivalEngineTest {
 
     @Test
     fun survivalMusicSynthGeneratesDistinctNonSilentWavLoops() {
+        val sr = 8_000
         val wavs = SurvivalMapKind.entries.associateWith { map ->
-            val wav = SurvivalMusicSynth.renderLoopWav(map, sampleRate = 8_000)
-            assertTrue("${map.name} WAV header must be >= 44 bytes", wav.size > 44 + 8_000 * 2 * 8)
+            val wav = SurvivalMusicSynth.renderLoopWav(map, sampleRate = sr)
+            // 32-bar loops must be at least 55 seconds long (61.9s Ruins / 66.2s Forest).
+            assertTrue("${map.name} WAV must be >= 55s", wav.size > 44 + sr * 2 * 55)
             assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
             assertEquals("WAVE", String(wav, 8, 4, Charsets.US_ASCII))
             var maxAbs = 0
@@ -428,6 +430,14 @@ class SurvivalEngineTest {
                 if (a > maxAbs) maxAbs = a
             }
             assertTrue("${map.name} music loop must be audible (maxAbs=$maxAbs)", maxAbs > 2_500)
+            // Verify second half (B + C sections) differs musically from first half (A + A').
+            val pcmLen = (wav.size - 44) and 1.inv()
+            val half = (pcmLen / 2) and 1.inv()
+            var diffBytes = 0
+            for (i in 0 until half) {
+                if (wav[44 + i] != wav[44 + half + i]) diffBytes++
+            }
+            assertTrue("${map.name} B/C sections must differ from A/A'", diffBytes > half / 4)
             wav
         }
         val ruins = wavs[SurvivalMapKind.StoneRuins]!!

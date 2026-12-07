@@ -164,7 +164,7 @@ class SurvivalMusicPlayer(private val cacheDir: File) {
     }
 
     private companion object {
-        const val CacheSubdir = "survival_bgm_v1"
+        const val CacheSubdir = "survival_bgm_v2"
         const val NormalVolume = 0.36f
         const val DuckedVolume = 0.14f
     }
