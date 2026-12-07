@@ -149,4 +149,20 @@ class HomesteadEngineTest {
         assertEquals(8 to 6, engine.clampedPlacementOrigin(FurnitureKind.Bed, 12, 12))
         assertEquals(0 to HomesteadCatalog.HOUSE_WALL_ROWS, engine.clampedPlacementOrigin(FurnitureKind.Bed, -2, 0))
     }
+
+    @Test
+    fun furnitureProportionsAndHouseArchitectureAssetsAreBalanced() {
+        // Tall 1x1 furniture must stand taller than the 1.75-tile heroine
+        assertTrue(FurnitureKind.Wardrobe.visualScale >= 2.0f)
+        assertTrue(FurnitureKind.Bookshelf.visualScale >= 2.0f)
+        assertTrue(FurnitureKind.Lamp.visualScale >= 1.75f)
+        // 2x1 furniture must not balloon wildly past its 2-tile footprint
+        assertTrue(FurnitureKind.Table.visualScale <= 1.05f)
+        assertTrue(FurnitureKind.Fireplace.visualScale <= 1.25f)
+        // All 3 wall styles, window, and door sprites must be registered in the catalog
+        val assets = HomesteadCatalog.allAssetFiles().toSet()
+        assertTrue(HomesteadCatalog.HOUSE_WINDOW_ASSET in assets)
+        assertTrue(HomesteadCatalog.HOUSE_DOOR_ASSET in assets)
+        WallStyle.entries.forEach { assertTrue("${it.assetFile} missing", it.assetFile in assets) }
+    }
 }

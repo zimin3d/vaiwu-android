@@ -44,9 +44,10 @@ enum class FloorStyle(
     }
 }
 
-/** Selectable interior wall paint & trim palettes. */
+/** Selectable interior wall paint, tile texture & trim palettes. */
 enum class WallStyle(
     val id: String,
+    val assetFile: String,
     val wallColor: Long,
     val wainscotColor: Long,
     val trimColor: Long,
@@ -54,6 +55,7 @@ enum class WallStyle(
 ) {
     TwilightViolet(
         id = "twilight_violet",
+        assetFile = "homestead_wall_twilight.png",
         wallColor = 0xFF2B2246L,
         wainscotColor = 0xFF201836L,
         trimColor = 0xFF4A3D70L,
@@ -61,6 +63,7 @@ enum class WallStyle(
     ),
     WarmCream(
         id = "warm_cream",
+        assetFile = "homestead_wall_cream.png",
         wallColor = 0xFF4A3D39L,
         wainscotColor = 0xFF362A26L,
         trimColor = 0xFF7A6357L,
@@ -68,6 +71,7 @@ enum class WallStyle(
     ),
     ForestSage(
         id = "forest_sage",
+        assetFile = "homestead_wall_sage.png",
         wallColor = 0xFF243834L,
         wainscotColor = 0xFF192926L,
         trimColor = 0xFF406159L,
@@ -101,7 +105,7 @@ enum class FurnitureKind(
         walkable = false,
         price = 80,
         action = FurnitureAction.Sleep,
-        visualScale = 1.18f,
+        visualScale = 1.10f,
     ),
     Table(
         id = "table",
@@ -112,7 +116,7 @@ enum class FurnitureKind(
         walkable = false,
         price = 45,
         action = FurnitureAction.Feed,
-        visualScale = 1.25f,
+        visualScale = 0.96f,
     ),
     Chair(
         id = "chair",
@@ -123,7 +127,7 @@ enum class FurnitureKind(
         walkable = false,
         price = 25,
         action = FurnitureAction.None,
-        visualScale = 1.18f,
+        visualScale = 1.20f,
     ),
     Wardrobe(
         id = "wardrobe",
@@ -134,7 +138,7 @@ enum class FurnitureKind(
         walkable = false,
         price = 70,
         action = FurnitureAction.Wardrobe,
-        visualScale = 1.45f,
+        visualScale = 2.15f,
     ),
     Chest(
         id = "chest",
@@ -145,7 +149,7 @@ enum class FurnitureKind(
         walkable = false,
         price = 40,
         action = FurnitureAction.Inventory,
-        visualScale = 1.12f,
+        visualScale = 0.96f,
     ),
     Bookshelf(
         id = "bookshelf",
@@ -156,7 +160,7 @@ enum class FurnitureKind(
         walkable = false,
         price = 55,
         action = FurnitureAction.None,
-        visualScale = 1.45f,
+        visualScale = 2.15f,
     ),
     Fireplace(
         id = "fireplace",
@@ -167,7 +171,7 @@ enum class FurnitureKind(
         walkable = false,
         price = 95,
         action = FurnitureAction.None,
-        visualScale = 1.45f,
+        visualScale = 1.12f,
     ),
     Plant(
         id = "plant",
@@ -178,7 +182,7 @@ enum class FurnitureKind(
         walkable = false,
         price = 20,
         action = FurnitureAction.None,
-        visualScale = 1.20f,
+        visualScale = 1.12f,
     ),
     Lamp(
         id = "lamp",
@@ -189,7 +193,7 @@ enum class FurnitureKind(
         walkable = false,
         price = 30,
         action = FurnitureAction.None,
-        visualScale = 1.40f,
+        visualScale = 1.85f,
     ),
     Rug(
         id = "rug",
@@ -211,7 +215,7 @@ enum class FurnitureKind(
         walkable = false,
         price = 30,
         action = FurnitureAction.None,
-        visualScale = 1.02f,
+        visualScale = 0.78f,
     ),
     ;
 

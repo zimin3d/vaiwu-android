@@ -370,67 +370,78 @@ private fun DrawScope.drawHouseInterior(
         cornerRadius = CornerRadius(14f),
     )
 
-    // 1. Back wall with soft vertical shading + wainscoting + wooden molding
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(
-                Color(snapshot.wallStyle.wallColor),
-                Color(snapshot.wallStyle.wainscotColor),
+    // 1. Back wall textured with painted wall tile (falls back to gradient while decoding)
+    val wallImg = bitmaps[snapshot.wallStyle.assetFile]?.asImageBitmap()
+    if (wallImg != null) {
+        val wallColW = (tilePx * 2f).roundToInt() + 1
+        val wallColH = wallH.roundToInt() + 1
+        var wx = 0
+        while (wx < snapshot.gridWidth) {
+            val px = ox + wx * tilePx
+            val drawW = minOf(wallColW, (ox + mapW - px).roundToInt().coerceAtLeast(1))
+            drawImage(
+                image = wallImg,
+                dstOffset = IntOffset(px.roundToInt(), oy.roundToInt()),
+                dstSize = IntSize(drawW, wallColH),
+            )
+            wx += 2
+        }
+    } else {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(snapshot.wallStyle.wallColor),
+                    Color(snapshot.wallStyle.wainscotColor),
+                ),
+                startY = oy,
+                endY = oy + wallH,
             ),
-            startY = oy,
-            endY = oy + wallH,
-        ),
-        topLeft = Offset(ox, oy),
-        size = Size(mapW, wallH),
-    )
-    // Subtle vertical wainscoting planks
-    val plankColor = Color.Black.copy(alpha = 0.14f)
-    for (i in 1 until snapshot.gridWidth * 2) {
-        val px = ox + i * tilePx * 0.5f
-        drawLine(plankColor, Offset(px, oy + wallH * 0.62f), Offset(px, oy + wallH), strokeWidth = 1.5f)
+            topLeft = Offset(ox, oy),
+            size = Size(mapW, wallH),
+        )
+        drawRect(
+            color = Color(snapshot.wallStyle.trimColor),
+            topLeft = Offset(ox, oy + wallH * 0.60f),
+            size = Size(mapW, 3.5f),
+        )
+        drawRect(
+            color = Color(snapshot.wallStyle.trimColor),
+            topLeft = Offset(ox, oy + wallH - 5f),
+            size = Size(mapW, 5f),
+        )
     }
-    // Chair rail + baseboard molding
-    drawRect(
-        color = Color(snapshot.wallStyle.trimColor),
-        topLeft = Offset(ox, oy + wallH * 0.60f),
-        size = Size(mapW, 3.5f),
-    )
-    drawRect(
-        color = Color(snapshot.wallStyle.trimColor),
-        topLeft = Offset(ox, oy + wallH - 5f),
-        size = Size(mapW, 5f),
-    )
 
-    // Cozy arched-style framed window with curtains and time-of-day sky
+    // Cozy painted cottage window with live time-of-day sky behind transparent panes
     val skyColor = when (hour) {
         in 6..10 -> Color(0xFFFFC58FL)
         in 11..16 -> Color(0xFF9AD8FFL)
         in 17..20 -> Color(0xFFE08AA8L)
         else -> Color(0xFF1F2B58L)
     }
-    val winW = tilePx * 2.1f
-    val winH = wallH * 0.62f
-    val winX = ox + (mapW - winW) * 0.5f
-    val winY = oy + wallH * 0.14f
-    drawRoundRect(
-        color = Color(0xFF5A3F32L),
-        topLeft = Offset(winX - 5f, winY - 5f),
-        size = Size(winW + 10f, winH + 10f),
-        cornerRadius = CornerRadius(8f),
-    )
-    drawRoundRect(
-        color = skyColor,
-        topLeft = Offset(winX, winY),
-        size = Size(winW, winH),
-        cornerRadius = CornerRadius(4f),
-    )
-    // Soft side curtains
-    val curtainColor = Color(Palette.Primary).copy(alpha = 0.42f)
-    drawRoundRect(curtainColor, Offset(winX, winY), Size(winW * 0.18f, winH), CornerRadius(3f))
-    drawRoundRect(curtainColor, Offset(winX + winW * 0.82f, winY), Size(winW * 0.18f, winH), CornerRadius(3f))
-    // Window crossbars
-    drawRect(Color(0xFF5A3F32L), Offset(winX + winW * 0.5f - 2f, winY), Size(4f, winH))
-    drawRect(Color(0xFF5A3F32L), Offset(winX, winY + winH * 0.5f - 2f), Size(winW, 4f))
+    val winSize = (wallH * 0.86f).roundToInt().coerceAtLeast(32)
+    val winX = ox + (mapW - winSize) * 0.5f
+    val winY = oy + wallH * 0.08f
+    val windowImg = bitmaps[HomesteadCatalog.HOUSE_WINDOW_ASSET]?.asImageBitmap()
+    if (windowImg != null) {
+        drawRoundRect(
+            color = skyColor,
+            topLeft = Offset(winX + winSize * 0.14f, winY + winSize * 0.14f),
+            size = Size(winSize * 0.72f, winSize * 0.72f),
+            cornerRadius = CornerRadius(6f),
+        )
+        drawImage(
+            image = windowImg,
+            dstOffset = IntOffset(winX.roundToInt(), winY.roundToInt()),
+            dstSize = IntSize(winSize, winSize),
+        )
+    } else {
+        val winW = tilePx * 2.1f
+        val winH = wallH * 0.62f
+        val fx = ox + (mapW - winW) * 0.5f
+        val fy = oy + wallH * 0.14f
+        drawRoundRect(Color(0xFF5A3F32L), Offset(fx - 5f, fy - 5f), Size(winW + 10f, winH + 10f), CornerRadius(8f))
+        drawRoundRect(skyColor, Offset(fx, fy), Size(winW, winH), CornerRadius(4f))
+    }
 
     // 2. Floor tiles
     val floorImg = bitmaps[snapshot.floorStyle.assetFile]?.asImageBitmap()
@@ -463,8 +474,8 @@ private fun DrawScope.drawHouseInterior(
             startY = oy + wallH,
             endY = oy + wallH + tilePx * 2.2f,
         ),
-        topLeft = Offset(winX - tilePx * 0.15f, oy + wallH),
-        size = Size(winW + tilePx * 0.3f, tilePx * 2.2f),
+        topLeft = Offset(winX - tilePx * 0.10f, oy + wallH),
+        size = Size(winSize + tilePx * 0.20f, tilePx * 2.2f),
     )
 
     // Subtle wall-to-floor ambient shadow
@@ -487,22 +498,32 @@ private fun DrawScope.drawHouseInterior(
         style = Stroke(width = 4f),
     )
 
-    // 3. Doorway exit mat at bottom center
+    // 3. Painted wooden doorway threshold & welcome mat at bottom center
     val doorX = ox + snapshot.doorTileX * tilePx
     val doorY = oy + snapshot.doorTileY * tilePx
-    drawRoundRect(
-        color = Color(0xFF7B5038L),
-        topLeft = Offset(doorX + tilePx * 0.12f, doorY + tilePx * 0.38f),
-        size = Size(tilePx * 1.76f, tilePx * 0.56f),
-        cornerRadius = CornerRadius(8f),
-    )
-    drawRoundRect(
-        color = Color(Palette.Accent).copy(alpha = 0.80f),
-        topLeft = Offset(doorX + tilePx * 0.12f, doorY + tilePx * 0.38f),
-        size = Size(tilePx * 1.76f, tilePx * 0.56f),
-        cornerRadius = CornerRadius(8f),
-        style = Stroke(width = 2.5f),
-    )
+    val doorImg = bitmaps[HomesteadCatalog.HOUSE_DOOR_ASSET]?.asImageBitmap()
+    if (doorImg != null) {
+        val doorSize = (tilePx * 1.85f).roundToInt()
+        drawImage(
+            image = doorImg,
+            dstOffset = IntOffset((doorX + tilePx - doorSize * 0.5f).roundToInt(), (doorY + tilePx - doorSize - 2f).roundToInt()),
+            dstSize = IntSize(doorSize, doorSize),
+        )
+    } else {
+        drawRoundRect(
+            color = Color(0xFF7B5038L),
+            topLeft = Offset(doorX + tilePx * 0.12f, doorY + tilePx * 0.38f),
+            size = Size(tilePx * 1.76f, tilePx * 0.56f),
+            cornerRadius = CornerRadius(8f),
+        )
+        drawRoundRect(
+            color = Color(Palette.Accent).copy(alpha = 0.80f),
+            topLeft = Offset(doorX + tilePx * 0.12f, doorY + tilePx * 0.38f),
+            size = Size(tilePx * 1.76f, tilePx * 0.56f),
+            cornerRadius = CornerRadius(8f),
+            style = Stroke(width = 2.5f),
+        )
+    }
 
     // 4. Edit-mode grid overlay
     if (editMode) {

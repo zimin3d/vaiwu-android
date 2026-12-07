@@ -20,6 +20,8 @@ object HomesteadCatalog {
     const val YARD_GRASS_ASSET = "homestead_yard_grass.png"
     const val YARD_PATH_ASSET = "survival_floor_forest_path.png"
     const val YARD_CLOVER_ASSET = "survival_floor_forest_clover.png"
+    const val HOUSE_WINDOW_ASSET = "homestead_window.png"
+    const val HOUSE_DOOR_ASSET = "homestead_door.png"
 
     /** Cozy starter room so the player immediately sees a lived-in home + 1 spare chair to place. */
     fun defaultSaveState(): HomesteadSaveState = HomesteadSaveState(
@@ -161,7 +163,10 @@ object HomesteadCatalog {
         add(YARD_GRASS_ASSET)
         add(YARD_PATH_ASSET)
         add(YARD_CLOVER_ASSET)
+        add(HOUSE_WINDOW_ASSET)
+        add(HOUSE_DOOR_ASSET)
         FloorStyle.entries.forEach { add(it.assetFile) }
+        WallStyle.entries.forEach { add(it.assetFile) }
         FurnitureKind.entries.forEach { add(it.assetFile) }
         yardProps.forEach { add(it.assetFile) }
     }.distinct()
