@@ -95,7 +95,6 @@ fun HomesteadScreen(
     var modal by remember(engine) { mutableStateOf(HomesteadModal.None) }
     var placingKind by remember(engine) { mutableStateOf<FurnitureKind?>(null) }
     var selectedPlacedId by remember(engine) { mutableStateOf<Int?>(null) }
-    var movingPlacedId by remember(engine) { mutableStateOf<Int?>(null) }
 
     var joyX by remember(engine) { mutableFloatStateOf(0f) }
     var joyY by remember(engine) { mutableFloatStateOf(0f) }
@@ -134,26 +133,32 @@ fun HomesteadScreen(
             characterId = characterId,
             hour = hour,
             editMode = editMode,
-            selectedPlacedId = selectedPlacedId ?: movingPlacedId,
+            selectedPlacedId = selectedPlacedId,
             placingKind = placingKind,
+            onFindFurnitureAt = { tx, ty -> engine.furnitureHitAt(tx, ty) },
+            onCheckValidMove = { item, rawX, rawY ->
+                val (cx, cy) = engine.clampedPlacementOrigin(item.kind, rawX, rawY)
+                Triple(cx, cy, engine.canPlace(item.kind, cx, cy, ignoreInstanceId = item.instanceId))
+            },
+            onCommitDragMove = { instanceId, tx, ty ->
+                if (engine.movePlaced(instanceId, tx, ty)) {
+                    selectedPlacedId = instanceId
+                    snapshot = engine.snapshot()
+                    currentOnSave(engine.exportSaveState())
+                    onHint(movedHint)
+                } else {
+                    onHint(cantPlaceHint)
+                }
+            },
             onTileTap = { tx, ty ->
                 if (editMode && snapshot.zone == HomesteadZone.HouseInterior) {
-                    val activeMoveId = movingPlacedId
                     val activePlaceKind = placingKind
+                    val activeSelId = selectedPlacedId
+                    val hit = engine.furnitureHitAt(tx, ty)
                     when {
-                        activeMoveId != null -> {
-                            if (engine.movePlaced(activeMoveId, tx, ty)) {
-                                movingPlacedId = null
-                                selectedPlacedId = null
-                                snapshot = engine.snapshot()
-                                currentOnSave(engine.exportSaveState())
-                                onHint(movedHint)
-                            } else {
-                                onHint(cantPlaceHint)
-                            }
-                        }
                         activePlaceKind != null -> {
-                            if (engine.placeFromInventory(activePlaceKind, tx, ty)) {
+                            val (cx, cy) = engine.clampedPlacementOrigin(activePlaceKind, tx, ty)
+                            if (engine.placeFromInventory(activePlaceKind, cx, cy)) {
                                 if ((engine.snapshot().inventory[activePlaceKind] ?: 0) <= 0) {
                                     placingKind = null
                                 }
@@ -164,9 +169,28 @@ fun HomesteadScreen(
                                 onHint(cantPlaceHint)
                             }
                         }
+                        // Tapping another furniture item selects it; tapping an empty tile moves the selected item directly!
+                        hit != null && hit.instanceId != activeSelId -> {
+                            selectedPlacedId = hit.instanceId
+                        }
+                        activeSelId != null -> {
+                            val sel = snapshot.placedFurniture.firstOrNull { it.instanceId == activeSelId }
+                            if (sel != null) {
+                                val (cx, cy) = engine.clampedPlacementOrigin(sel.kind, tx, ty)
+                                if (engine.movePlaced(activeSelId, cx, cy)) {
+                                    selectedPlacedId = null
+                                    snapshot = engine.snapshot()
+                                    currentOnSave(engine.exportSaveState())
+                                    onHint(movedHint)
+                                } else {
+                                    onHint(cantPlaceHint)
+                                }
+                            } else {
+                                selectedPlacedId = null
+                            }
+                        }
                         else -> {
-                            val hit = engine.furnitureAtTile(tx, ty)
-                            selectedPlacedId = hit?.instanceId
+                            selectedPlacedId = null
                         }
                     }
                 } else {
@@ -225,7 +249,6 @@ fun HomesteadScreen(
                             editMode = false
                             placingKind = null
                             selectedPlacedId = null
-                            movingPlacedId = null
                             val ev = engine.toggleZone()
                             snapshot = engine.snapshot()
                             currentOnEvent(ev)
@@ -263,7 +286,7 @@ fun HomesteadScreen(
             if (editMode && snapshot.zone == HomesteadZone.HouseInterior) {
                 val selId = selectedPlacedId
                 val selectedItem = selId?.let { id -> snapshot.placedFurniture.firstOrNull { it.instanceId == id } }
-                if (selectedItem != null && movingPlacedId == null) {
+                if (selectedItem != null) {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
@@ -272,25 +295,26 @@ fun HomesteadScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(VaiwuSpacing.small),
+                                .padding(horizontal = VaiwuSpacing.medium, vertical = VaiwuSpacing.small),
                             horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = stringResource(furnitureNameRes(selectedItem.kind)),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            VaiwuSecondaryButton(
-                                text = stringResource(R.string.homestead_action_move),
-                                onClick = {
-                                    movingPlacedId = selectedItem.instanceId
-                                    placingKind = null
-                                },
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(furnitureNameRes(selectedItem.kind)),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(R.string.homestead_editor_moving_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             VaiwuSecondaryButton(
                                 text = stringResource(R.string.homestead_action_store),
                                 onClick = {
@@ -309,9 +333,8 @@ fun HomesteadScreen(
                 EditorBottomTray(
                     snapshot = snapshot,
                     placingKind = placingKind,
-                    movingActive = movingPlacedId != null,
+                    movingActive = selectedItem != null,
                     onSelectPlace = { kind ->
-                        movingPlacedId = null
                         selectedPlacedId = null
                         placingKind = if (placingKind == kind) null else kind
                     },
@@ -320,7 +343,6 @@ fun HomesteadScreen(
                         editMode = false
                         placingKind = null
                         selectedPlacedId = null
-                        movingPlacedId = null
                     },
                 )
             } else {
@@ -374,7 +396,6 @@ fun HomesteadScreen(
                     editMode = true
                     placingKind = kind
                     selectedPlacedId = null
-                    movingPlacedId = null
                 },
                 onApplyFloor = { style ->
                     if (engine.setFloorStyle(style)) {

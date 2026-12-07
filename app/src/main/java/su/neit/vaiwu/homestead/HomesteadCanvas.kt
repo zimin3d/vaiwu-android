@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -43,13 +44,24 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private const val TAP_SLOP_PX = 18f
+private const val TAP_SLOP_PX = 16f
 private const val JOYSTICK_MAX_RADIUS_PX = 120f
+
+/** Live drag-and-drop preview state while dragging a furniture item in Edit Mode. */
+data class DragPreview(
+    val instanceId: Int,
+    val kind: FurnitureKind,
+    val tileX: Int,
+    val tileY: Int,
+    val valid: Boolean,
+)
 
 /**
  * Interactive 60 FPS Compose Canvas rendering the Homestead house interior and
- * exterior yard, with Stardew-style hybrid controls (tap-to-walk / tap-to-place
- * + hold-and-drag virtual joystick), Y-sorted depth, and active heroine outfits.
+ * exterior yard, with Stardew-style hybrid controls:
+ * - Normal mode: tap-to-walk / tap-to-interact + hold-and-drag virtual joystick.
+ * - Edit mode: direct drag-and-drop on any furniture (with live green/red grid snap
+ *   preview) OR tap to select / tap tile to move or place!
  */
 @Composable
 fun HomesteadCanvas(
@@ -59,6 +71,9 @@ fun HomesteadCanvas(
     editMode: Boolean,
     selectedPlacedId: Int?,
     placingKind: FurnitureKind?,
+    onFindFurnitureAt: (Int, Int) -> PlacedFurniture?,
+    onCheckValidMove: (PlacedFurniture, Int, Int) -> Triple<Int, Int, Boolean>,
+    onCommitDragMove: (Int, Int, Int) -> Unit,
     onTileTap: (Int, Int) -> Unit,
     onJoystickInput: (Float, Float) -> Unit,
     modifier: Modifier = Modifier,
@@ -108,8 +123,13 @@ fun HomesteadCanvas(
 
     var stickOrigin by remember { mutableStateOf<Offset?>(null) }
     var stickKnob by remember { mutableStateOf<Offset?>(null) }
+    var dragPreview by remember { mutableStateOf<DragPreview?>(null) }
+
     val currentSnapshot by rememberUpdatedState(snapshot)
     val currentEditMode by rememberUpdatedState(editMode)
+    val currentFindAt by rememberUpdatedState(onFindFurnitureAt)
+    val currentCheckMove by rememberUpdatedState(onCheckValidMove)
+    val currentCommitDrag by rememberUpdatedState(onCommitDragMove)
     val currentOnTap by rememberUpdatedState(onTileTap)
     val currentOnJoy by rememberUpdatedState(onJoystickInput)
 
@@ -120,29 +140,70 @@ fun HomesteadCanvas(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val origin = down.position
-                    var dragging = false
+                    val startLayout = computeCameraLayout(
+                        widthPx = size.width.toFloat(),
+                        heightPx = size.height.toFloat(),
+                        snap = currentSnapshot,
+                    )
+                    val startTx = floor((origin.x - startLayout.originX) / startLayout.tilePx).toInt()
+                    val startTy = floor((origin.y - startLayout.originY) / startLayout.tilePx).toInt()
+
+                    // In Edit Mode inside the house, check if user pressed on a furniture item to drag it!
+                    val grabbedItem = if (currentEditMode && currentSnapshot.zone == HomesteadZone.HouseInterior) {
+                        currentFindAt(startTx, startTy)
+                    } else {
+                        null
+                    }
+                    val grabOffsetX = if (grabbedItem != null) startTx - grabbedItem.tileX else 0
+                    val grabOffsetY = if (grabbedItem != null) startTy - grabbedItem.tileY else 0
+
+                    var draggingJoy = false
+                    var draggingFurniture = false
 
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id }
                             ?: event.changes.firstOrNull()
                         if (change == null || !change.pressed) {
-                            if (!dragging) {
-                                val layout = computeCameraLayout(
+                            if (draggingFurniture && grabbedItem != null) {
+                                val preview = dragPreview
+                                dragPreview = null
+                                if (preview != null) {
+                                    currentCommitDrag(preview.instanceId, preview.tileX, preview.tileY)
+                                }
+                            } else if (!draggingJoy) {
+                                currentOnTap(startTx, startTy)
+                            }
+                            break
+                        }
+
+                        val delta = change.position - origin
+                        val dist = hypot(delta.x, delta.y)
+
+                        if (currentEditMode && grabbedItem != null) {
+                            if (dist > TAP_SLOP_PX) {
+                                draggingFurniture = true
+                            }
+                            if (draggingFurniture) {
+                                val curLayout = computeCameraLayout(
                                     widthPx = size.width.toFloat(),
                                     heightPx = size.height.toFloat(),
                                     snap = currentSnapshot,
                                 )
-                                val tx = floor((origin.x - layout.originX) / layout.tilePx).toInt()
-                                val ty = floor((origin.y - layout.originY) / layout.tilePx).toInt()
-                                currentOnTap(tx, ty)
+                                val curTx = floor((change.position.x - curLayout.originX) / curLayout.tilePx).toInt() - grabOffsetX
+                                val curTy = floor((change.position.y - curLayout.originY) / curLayout.tilePx).toInt() - grabOffsetY
+                                val (clampedX, clampedY, valid) = currentCheckMove(grabbedItem, curTx, curTy)
+                                dragPreview = DragPreview(
+                                    instanceId = grabbedItem.instanceId,
+                                    kind = grabbedItem.kind,
+                                    tileX = clampedX,
+                                    tileY = clampedY,
+                                    valid = valid,
+                                )
+                                change.consume()
                             }
-                            break
-                        }
-                        val delta = change.position - origin
-                        val dist = hypot(delta.x, delta.y)
-                        if (!currentEditMode && dist > TAP_SLOP_PX) {
-                            dragging = true
+                        } else if (!currentEditMode && dist > TAP_SLOP_PX) {
+                            draggingJoy = true
                             stickOrigin = origin
                             val clamped = dist.coerceAtMost(JOYSTICK_MAX_RADIUS_PX)
                             val nx = delta.x / dist
@@ -151,7 +212,7 @@ fun HomesteadCanvas(
                             stickKnob = Offset(origin.x + nx * clamped, origin.y + ny * clamped)
                             currentOnJoy(nx * mag, ny * mag)
                             change.consume()
-                        } else if (dragging) {
+                        } else if (draggingJoy) {
                             stickKnob = change.position
                             currentOnJoy(0f, 0f)
                             change.consume()
@@ -160,6 +221,7 @@ fun HomesteadCanvas(
 
                     stickOrigin = null
                     stickKnob = null
+                    dragPreview = null
                     currentOnJoy(0f, 0f)
                 }
             },
@@ -167,8 +229,8 @@ fun HomesteadCanvas(
         val layout = computeCameraLayout(size.width, size.height, snapshot)
         val tilePx = layout.tilePx
 
-        // Background void color around room
-        drawRect(color = Color(if (snapshot.zone == HomesteadZone.HouseInterior) 0xFF140F24L else 0xFF15241FL))
+        // Cohesive dark Vaiwu canvas backdrop
+        drawRect(color = Color(if (snapshot.zone == HomesteadZone.HouseInterior) Palette.Background else 0xFF13221CL))
 
         if (snapshot.zone == HomesteadZone.HouseInterior) {
             drawHouseInterior(
@@ -178,6 +240,7 @@ fun HomesteadCanvas(
                 editMode = editMode,
                 selectedPlacedId = selectedPlacedId,
                 placingKind = placingKind,
+                dragPreview = dragPreview,
                 bitmaps = bitmaps,
                 heroIdleFrames = heroIdleFrames,
                 heroWalkFrames = heroWalkFrames,
@@ -244,9 +307,8 @@ private data class CameraLayout(
 
 private fun computeCameraLayout(widthPx: Float, heightPx: Float, snap: HomesteadSnapshot): CameraLayout {
     val shortSide = minOf(widthPx, heightPx).coerceAtLeast(320f)
-    // House fits snugly on portrait phones; yard scrolls smoothly around the player
     val tilePx = if (snap.zone == HomesteadZone.HouseInterior) {
-        (widthPx / (snap.gridWidth + 0.8f)).coerceIn(36f, 88f)
+        (widthPx / (snap.gridWidth + 0.6f)).coerceIn(36f, 88f)
     } else {
         (shortSide / 8.5f).coerceIn(42f, 84f)
     }
@@ -260,7 +322,7 @@ private fun computeCameraLayout(widthPx: Float, heightPx: Float, snap: Homestead
         desired.coerceIn(widthPx - mapW - 16f, 16f)
     }
     val originY = if (mapH <= heightPx) {
-        (heightPx - mapH) * 0.46f
+        (heightPx - mapH) * 0.44f
     } else {
         val desired = heightPx * 0.5f - snap.playerY * tilePx
         desired.coerceIn(heightPx - mapH - 24f, 24f)
@@ -275,6 +337,7 @@ private fun DrawScope.drawHouseInterior(
     editMode: Boolean,
     selectedPlacedId: Int?,
     placingKind: FurnitureKind?,
+    dragPreview: DragPreview?,
     bitmaps: Map<String, Bitmap>,
     heroIdleFrames: List<String>,
     heroWalkFrames: List<String>,
@@ -283,18 +346,41 @@ private fun DrawScope.drawHouseInterior(
     val ox = layout.originX
     val oy = layout.originY
     val mapW = snapshot.gridWidth * tilePx
+    val mapH = snapshot.gridHeight * tilePx
     val wallH = snapshot.wallRows * tilePx
 
-    // 1. Back wall + wainscot + trim
+    // Outer cozy room drop shadow
+    drawRoundRect(
+        color = Color.Black.copy(alpha = 0.42f),
+        topLeft = Offset(ox - 6f, oy - 4f),
+        size = Size(mapW + 12f, mapH + 14f),
+        cornerRadius = CornerRadius(14f),
+    )
+
+    // 1. Back wall with soft vertical shading + wainscoting + wooden molding
     drawRect(
-        color = Color(snapshot.wallStyle.wallColor),
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                Color(snapshot.wallStyle.wallColor),
+                Color(snapshot.wallStyle.wainscotColor),
+            ),
+            startY = oy,
+            endY = oy + wallH,
+        ),
         topLeft = Offset(ox, oy),
         size = Size(mapW, wallH),
     )
+    // Subtle vertical wainscoting planks
+    val plankColor = Color.Black.copy(alpha = 0.14f)
+    for (i in 1 until snapshot.gridWidth * 2) {
+        val px = ox + i * tilePx * 0.5f
+        drawLine(plankColor, Offset(px, oy + wallH * 0.62f), Offset(px, oy + wallH), strokeWidth = 1.5f)
+    }
+    // Chair rail + baseboard molding
     drawRect(
-        color = Color(snapshot.wallStyle.wainscotColor),
-        topLeft = Offset(ox, oy + wallH * 0.62f),
-        size = Size(mapW, wallH * 0.38f),
+        color = Color(snapshot.wallStyle.trimColor),
+        topLeft = Offset(ox, oy + wallH * 0.60f),
+        size = Size(mapW, 3.5f),
     )
     drawRect(
         color = Color(snapshot.wallStyle.trimColor),
@@ -302,22 +388,22 @@ private fun DrawScope.drawHouseInterior(
         size = Size(mapW, 5f),
     )
 
-    // Cozy window centered on the back wall showing time-of-day sky
+    // Cozy arched-style framed window with curtains and time-of-day sky
     val skyColor = when (hour) {
         in 6..10 -> Color(0xFFFFC58FL)
-        in 11..16 -> Color(0xFF8FD3FFL)
+        in 11..16 -> Color(0xFF9AD8FFL)
         in 17..20 -> Color(0xFFE08AA8L)
-        else -> Color(0xFF1F2A56L)
+        else -> Color(0xFF1F2B58L)
     }
-    val winW = tilePx * 1.8f
-    val winH = wallH * 0.58f
+    val winW = tilePx * 2.1f
+    val winH = wallH * 0.62f
     val winX = ox + (mapW - winW) * 0.5f
-    val winY = oy + wallH * 0.16f
+    val winY = oy + wallH * 0.14f
     drawRoundRect(
-        color = Color(snapshot.wallStyle.trimColor),
-        topLeft = Offset(winX - 4f, winY - 4f),
-        size = Size(winW + 8f, winH + 8f),
-        cornerRadius = CornerRadius(6f),
+        color = Color(0xFF5A3F32L),
+        topLeft = Offset(winX - 5f, winY - 5f),
+        size = Size(winW + 10f, winH + 10f),
+        cornerRadius = CornerRadius(8f),
     )
     drawRoundRect(
         color = skyColor,
@@ -325,17 +411,13 @@ private fun DrawScope.drawHouseInterior(
         size = Size(winW, winH),
         cornerRadius = CornerRadius(4f),
     )
+    // Soft side curtains
+    val curtainColor = Color(Palette.Primary).copy(alpha = 0.42f)
+    drawRoundRect(curtainColor, Offset(winX, winY), Size(winW * 0.18f, winH), CornerRadius(3f))
+    drawRoundRect(curtainColor, Offset(winX + winW * 0.82f, winY), Size(winW * 0.18f, winH), CornerRadius(3f))
     // Window crossbars
-    drawRect(
-        color = Color(snapshot.wallStyle.trimColor),
-        topLeft = Offset(winX + winW * 0.5f - 2f, winY),
-        size = Size(4f, winH),
-    )
-    drawRect(
-        color = Color(snapshot.wallStyle.trimColor),
-        topLeft = Offset(winX, winY + winH * 0.5f - 2f),
-        size = Size(winW, 4f),
-    )
+    drawRect(Color(0xFF5A3F32L), Offset(winX + winW * 0.5f - 2f, winY), Size(4f, winH))
+    drawRect(Color(0xFF5A3F32L), Offset(winX, winY + winH * 0.5f - 2f), Size(winW, 4f))
 
     // 2. Floor tiles
     val floorImg = bitmaps[snapshot.floorStyle.assetFile]?.asImageBitmap()
@@ -361,11 +443,34 @@ private fun DrawScope.drawHouseInterior(
         }
     }
 
-    // Room outer border
+    // Soft window sunlight/moonlight beam onto floor
     drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(skyColor.copy(alpha = 0.14f), Color.Transparent),
+            startY = oy + wallH,
+            endY = oy + wallH + tilePx * 2.2f,
+        ),
+        topLeft = Offset(winX - tilePx * 0.15f, oy + wallH),
+        size = Size(winW + tilePx * 0.3f, tilePx * 2.2f),
+    )
+
+    // Subtle wall-to-floor ambient shadow
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(Color.Black.copy(alpha = 0.24f), Color.Transparent),
+            startY = oy + wallH,
+            endY = oy + wallH + tilePx * 0.35f,
+        ),
+        topLeft = Offset(ox, oy + wallH),
+        size = Size(mapW, tilePx * 0.35f),
+    )
+
+    // Room outer wooden frame
+    drawRoundRect(
         color = Color(snapshot.wallStyle.trimColor),
         topLeft = Offset(ox, oy),
-        size = Size(mapW, snapshot.gridHeight * tilePx),
+        size = Size(mapW, mapH),
+        cornerRadius = CornerRadius(8f),
         style = Stroke(width = 4f),
     )
 
@@ -373,31 +478,30 @@ private fun DrawScope.drawHouseInterior(
     val doorX = ox + snapshot.doorTileX * tilePx
     val doorY = oy + snapshot.doorTileY * tilePx
     drawRoundRect(
-        color = Color(0xFF9E6B47L),
-        topLeft = Offset(doorX + tilePx * 0.12f, doorY + tilePx * 0.35f),
-        size = Size(tilePx * 1.76f, tilePx * 0.58f),
+        color = Color(0xFF7B5038L),
+        topLeft = Offset(doorX + tilePx * 0.12f, doorY + tilePx * 0.38f),
+        size = Size(tilePx * 1.76f, tilePx * 0.56f),
         cornerRadius = CornerRadius(8f),
     )
     drawRoundRect(
-        color = Color(Palette.Accent).copy(alpha = 0.75f),
-        topLeft = Offset(doorX + tilePx * 0.12f, doorY + tilePx * 0.35f),
-        size = Size(tilePx * 1.76f, tilePx * 0.58f),
+        color = Color(Palette.Accent).copy(alpha = 0.80f),
+        topLeft = Offset(doorX + tilePx * 0.12f, doorY + tilePx * 0.38f),
+        size = Size(tilePx * 1.76f, tilePx * 0.56f),
         cornerRadius = CornerRadius(8f),
         style = Stroke(width = 2.5f),
     )
 
     // 4. Edit-mode grid overlay
     if (editMode) {
-        val gridColor = Color.White.copy(alpha = 0.16f)
+        val gridColor = Color.White.copy(alpha = 0.18f)
         for (tx in 0..snapshot.gridWidth) {
             val px = ox + tx * tilePx
-            drawLine(gridColor, Offset(px, oy + wallH), Offset(px, oy + snapshot.gridHeight * tilePx), strokeWidth = 1f)
+            drawLine(gridColor, Offset(px, oy + wallH), Offset(px, oy + mapH), strokeWidth = 1f)
         }
         for (ty in snapshot.wallRows..snapshot.gridHeight) {
             val py = oy + ty * tilePx
             drawLine(gridColor, Offset(ox, py), Offset(ox + mapW, py), strokeWidth = 1f)
         }
-        // Highlight protected door mat
         drawRect(
             color = Color(Palette.Warning).copy(alpha = 0.22f),
             topLeft = Offset(doorX, doorY),
@@ -405,7 +509,7 @@ private fun DrawScope.drawHouseInterior(
         )
         if (placingKind != null) {
             drawRect(
-                color = Color(Palette.Secondary).copy(alpha = 0.12f),
+                color = Color(Palette.Secondary).copy(alpha = 0.10f),
                 topLeft = Offset(ox, oy + wallH),
                 size = Size(mapW, (snapshot.gridHeight - snapshot.wallRows) * tilePx),
             )
@@ -415,7 +519,14 @@ private fun DrawScope.drawHouseInterior(
     // 5. Walkable decor layer (rugs)
     for (item in snapshot.placedFurniture) {
         if (!item.kind.walkable) continue
-        drawPlacedFurniture(layout, item, bitmaps[item.kind.assetFile], selected = editMode && item.instanceId == selectedPlacedId)
+        val beingDragged = dragPreview?.instanceId == item.instanceId
+        drawPlacedFurniture(
+            layout = layout,
+            item = item,
+            bmp = bitmaps[item.kind.assetFile],
+            selected = editMode && item.instanceId == selectedPlacedId && !beingDragged,
+            alpha = if (beingDragged) 0.30f else 1f,
+        )
     }
 
     // 6. Y-sorted solid furniture + heroine
@@ -425,11 +536,43 @@ private fun DrawScope.drawHouseInterior(
     val sortedFront = solidItems.filter { (it.tileY + it.kind.heightTiles) > heroSortY }.sortedBy { it.tileY + it.kind.heightTiles }
 
     for (item in sortedBehind) {
-        drawPlacedFurniture(layout, item, bitmaps[item.kind.assetFile], selected = editMode && item.instanceId == selectedPlacedId)
+        val beingDragged = dragPreview?.instanceId == item.instanceId
+        drawPlacedFurniture(
+            layout = layout,
+            item = item,
+            bmp = bitmaps[item.kind.assetFile],
+            selected = editMode && item.instanceId == selectedPlacedId && !beingDragged,
+            alpha = if (beingDragged) 0.30f else 1f,
+        )
     }
     drawHeroine(layout, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
     for (item in sortedFront) {
-        drawPlacedFurniture(layout, item, bitmaps[item.kind.assetFile], selected = editMode && item.instanceId == selectedPlacedId)
+        val beingDragged = dragPreview?.instanceId == item.instanceId
+        drawPlacedFurniture(
+            layout = layout,
+            item = item,
+            bmp = bitmaps[item.kind.assetFile],
+            selected = editMode && item.instanceId == selectedPlacedId && !beingDragged,
+            alpha = if (beingDragged) 0.30f else 1f,
+        )
+    }
+
+    // 7. Live drag-and-drop ghost preview on top with GREEN / RED validity border
+    if (editMode && dragPreview != null) {
+        val ghostItem = PlacedFurniture(
+            instanceId = dragPreview.instanceId,
+            kind = dragPreview.kind,
+            tileX = dragPreview.tileX,
+            tileY = dragPreview.tileY,
+        )
+        val tint = Color(if (dragPreview.valid) Palette.Secondary else Palette.Danger)
+        val left = ox + dragPreview.tileX * tilePx
+        val top = oy + dragPreview.tileY * tilePx
+        val bw = dragPreview.kind.widthTiles * tilePx
+        val bh = dragPreview.kind.heightTiles * tilePx
+        drawRoundRect(tint.copy(alpha = 0.28f), Offset(left, top), Size(bw, bh), CornerRadius(6f))
+        drawPlacedFurniture(layout, ghostItem, bitmaps[dragPreview.kind.assetFile], selected = false, alpha = 0.85f)
+        drawRoundRect(tint, Offset(left, top), Size(bw, bh), CornerRadius(6f), style = Stroke(width = 3.5f))
     }
 }
 
@@ -449,7 +592,6 @@ private fun DrawScope.drawYardExterior(
     val cloverImg = bitmaps[HomesteadCatalog.YARD_CLOVER_ASSET]?.asImageBitmap()
     val tileIntSize = IntSize(tilePx.roundToInt() + 1, tilePx.roundToInt() + 1)
 
-    // 1. Yard ground tiles
     for (ty in 0 until snapshot.gridHeight) {
         val py = oy + ty * tilePx
         for (tx in 0 until snapshot.gridWidth) {
@@ -471,7 +613,6 @@ private fun DrawScope.drawYardExterior(
         }
     }
 
-    // Wooden fence border around yard
     val mapW = snapshot.gridWidth * tilePx
     val mapH = snapshot.gridHeight * tilePx
     drawRect(
@@ -481,7 +622,6 @@ private fun DrawScope.drawYardExterior(
         style = Stroke(width = 6f),
     )
 
-    // Door highlight mat in front of cottage
     val doorX = ox + snapshot.doorTileX * tilePx
     val doorY = oy + snapshot.doorTileY * tilePx
     drawRoundRect(
@@ -491,7 +631,6 @@ private fun DrawScope.drawYardExterior(
         cornerRadius = CornerRadius(8f),
     )
 
-    // 2. Y-sorted yard props + heroine
     val heroSortY = snapshot.playerY
     val behind = snapshot.yardProps.filter { (it.tileY + it.heightTiles) <= heroSortY }.sortedBy { it.tileY + it.heightTiles }
     val front = snapshot.yardProps.filter { (it.tileY + it.heightTiles) > heroSortY }.sortedBy { it.tileY + it.heightTiles }
@@ -500,7 +639,6 @@ private fun DrawScope.drawYardExterior(
     drawHeroine(layout, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
     for (prop in front) drawYardProp(layout, prop, bitmaps[prop.assetFile])
 
-    // 3. Soft time-of-day atmospheric glaze
     val tint = when (hour) {
         in 6..9 -> Color(0xFFFFC98CL).copy(alpha = 0.08f)
         in 17..20 -> Color(0xFFE07C9CL).copy(alpha = 0.14f)
@@ -517,6 +655,7 @@ private fun DrawScope.drawPlacedFurniture(
     item: PlacedFurniture,
     bmp: Bitmap?,
     selected: Boolean,
+    alpha: Float = 1f,
 ) {
     val tilePx = layout.tilePx
     val left = layout.originX + item.tileX * tilePx
@@ -528,9 +667,9 @@ private fun DrawScope.drawPlacedFurniture(
 
     if (!item.kind.walkable) {
         drawOval(
-            color = Color.Black.copy(alpha = 0.28f),
-            topLeft = Offset(left + boxW * 0.08f, bottomY - tilePx * 0.28f),
-            size = Size(boxW * 0.84f, tilePx * 0.34f),
+            color = Color.Black.copy(alpha = 0.26f * alpha),
+            topLeft = Offset(left + boxW * 0.08f, bottomY - tilePx * 0.26f),
+            size = Size(boxW * 0.84f, tilePx * 0.32f),
         )
     }
 
@@ -544,10 +683,11 @@ private fun DrawScope.drawPlacedFurniture(
             image = bmp.asImageBitmap(),
             dstOffset = IntOffset(drawX, drawY),
             dstSize = IntSize(targetW, targetH),
+            alpha = alpha,
         )
     } else {
         drawRoundRect(
-            color = Color(Palette.SurfaceVariant),
+            color = Color(Palette.SurfaceVariant).copy(alpha = alpha),
             topLeft = Offset(left + 4f, top + 4f),
             size = Size(boxW - 8f, boxH - 8f),
             cornerRadius = CornerRadius(8f),

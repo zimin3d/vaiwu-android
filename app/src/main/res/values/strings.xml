@@ -755,14 +755,13 @@
     <string name="homestead_btn_done">Готово</string>
     <string name="homestead_btn_close">Закрыть</string>
 
-    <string name="homestead_action_move">Переместить</string>
     <string name="homestead_action_store">В рюкзак</string>
     <string name="homestead_action_place">Поставить</string>
     <string name="homestead_action_apply">Применить</string>
 
-    <string name="homestead_editor_idle_hint">Тапни по мебели, чтобы переставить, или выбери предмет ниже.</string>
+    <string name="homestead_editor_idle_hint">Перетащи мебель пальцем или тапни, чтобы выбрать.</string>
     <string name="homestead_editor_placing_hint">Выбери свободную клетку для: %1$s</string>
-    <string name="homestead_editor_moving_hint">Тапни по новой клетке, чтобы перенести предмет.</string>
+    <string name="homestead_editor_moving_hint">Перетащи или тапни по свободной клетке.</string>
     <string name="homestead_cant_place">Сюда поставить нельзя — клетка занята или у входа.</string>
     <string name="homestead_placed_ok">Предмет установлен!</string>
     <string name="homestead_moved_ok">Мебель переставлена!</string>

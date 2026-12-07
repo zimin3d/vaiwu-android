@@ -271,6 +271,29 @@ class HomesteadEngine(
         return matches.firstOrNull { !it.kind.walkable } ?: matches.firstOrNull()
     }
 
+    /**
+     * Visual hit-test for touch selection in Edit Mode: checks the exact tile footprint first,
+     * then checks 1 tile above tall furniture (`visualScale >= 1.3f`) so tapping the upper half
+     * of a wardrobe, lamp, bookshelf, or fireplace still selects it cleanly.
+     */
+    fun furnitureHitAt(tileX: Int, tileY: Int): PlacedFurniture? {
+        furnitureAtTile(tileX, tileY)?.let { return it }
+        return placed.firstOrNull { item ->
+            !item.kind.walkable &&
+                item.kind.visualScale >= 1.3f &&
+                tileX in item.tileX until (item.tileX + item.kind.widthTiles) &&
+                tileY == item.tileY - 1
+        }
+    }
+
+    /** Clamps a tapped or dragged target tile so multi-tile furniture stays inside the room floor. */
+    fun clampedPlacementOrigin(kind: FurnitureKind, rawTileX: Int, rawTileY: Int): Pair<Int, Int> {
+        val maxX = (HomesteadCatalog.HOUSE_WIDTH - kind.widthTiles).coerceAtLeast(0)
+        val minY = HomesteadCatalog.HOUSE_WALL_ROWS
+        val maxY = (HomesteadCatalog.HOUSE_HEIGHT - kind.heightTiles).coerceAtLeast(minY)
+        return rawTileX.coerceIn(0, maxX) to rawTileY.coerceIn(minY, maxY)
+    }
+
     fun addPurchasedFurniture(kind: FurnitureKind, quantity: Int = 1) {
         if (quantity <= 0) return
         inventory[kind] = (inventory[kind] ?: 0) + quantity

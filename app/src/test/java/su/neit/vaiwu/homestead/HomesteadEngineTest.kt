@@ -128,4 +128,17 @@ class HomesteadEngineTest {
         val decoded = HomesteadStore.decode(HomesteadStore.encode(original))
         assertEquals(original, decoded)
     }
+
+    @Test
+    fun furnitureHitAtSelectsTallFurnitureAndClampedOriginStaysInRoom() {
+        val engine = HomesteadEngine(HomesteadCatalog.defaultSaveState())
+        // Wardrobe is tall (visualScale 1.45) at (8, 2): tapping upper visual tile (8, 1) must still hit it
+        val hitUpper = engine.furnitureHitAt(8, 1)
+        assertNotNull("Tapping upper half of tall wardrobe should select it", hitUpper)
+        assertEquals(FurnitureKind.Wardrobe, hitUpper!!.kind)
+
+        // Clamping a 2x2 Bed dragged past right/bottom/top bounds stays cleanly inside floor
+        assertEquals(8 to 6, engine.clampedPlacementOrigin(FurnitureKind.Bed, 12, 12))
+        assertEquals(0 to HomesteadCatalog.HOUSE_WALL_ROWS, engine.clampedPlacementOrigin(FurnitureKind.Bed, -2, 0))
+    }
 }
