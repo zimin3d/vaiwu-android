@@ -729,8 +729,12 @@
     <string name="survival_map_ruins_badge">Руины · Колонны · Арки</string>
 
     <string name="survival_map_forest_title">Сумеречный лес</string>
-    <string name="survival_map_forest_desc">Лесной мох, тропы и цветущие поляны, сосны, дубы, сакура, пни и кусты.</string>
-    <string name="survival_map_forest_badge">Лес · Деревья · Кусты</string>
+    <string name="survival_map_forest_desc">Лесной мох, мягкие тропы, извилистые реки с деревянными мостами, деревья и Дракон Бездны.</string>
+    <string name="survival_map_forest_badge">Лес · Реки · Мосты</string>
+
+    <string name="survival_map_labyrinth_title">Древний лабиринт</string>
+    <string name="survival_map_labyrinth_desc">Непроходимые каменные стены коридоров, укрытия от вражеских снарядов и Дракон Бездны.</string>
+    <string name="survival_map_labyrinth_badge">Лабиринт · Стены</string>
 
     <!-- Progress: Statistics & Achievements -->
     <string name="progress_title">Прогресс</string>

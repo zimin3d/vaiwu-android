@@ -359,14 +359,17 @@ private fun modeBadgeRes(mode: SurvivalMode): Int = when (mode) {
 private fun mapTitleRes(map: SurvivalMapKind): Int = when (map) {
     SurvivalMapKind.StoneRuins -> R.string.survival_map_ruins_title
     SurvivalMapKind.TwilightForest -> R.string.survival_map_forest_title
+    SurvivalMapKind.AncientLabyrinth -> R.string.survival_map_labyrinth_title
 }
 
 private fun mapDescRes(map: SurvivalMapKind): Int = when (map) {
     SurvivalMapKind.StoneRuins -> R.string.survival_map_ruins_desc
     SurvivalMapKind.TwilightForest -> R.string.survival_map_forest_desc
+    SurvivalMapKind.AncientLabyrinth -> R.string.survival_map_labyrinth_desc
 }
 
 private fun mapBadgeRes(map: SurvivalMapKind): Int = when (map) {
     SurvivalMapKind.StoneRuins -> R.string.survival_map_ruins_badge
     SurvivalMapKind.TwilightForest -> R.string.survival_map_forest_badge
+    SurvivalMapKind.AncientLabyrinth -> R.string.survival_map_labyrinth_badge
 }

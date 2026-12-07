@@ -492,4 +492,27 @@ class SurvivalEngineTest {
         assertEquals(SurvivalEnemyKind.AbyssDragon, snap.bossKind)
         assertNotNull(snap.bossMaxHp)
     }
+
+    @Test
+    fun labyrinthWallsBlockMovementAndForestRiverAllowsCrossingOnBridges() {
+        val seed = 42L
+        // Labyrinth spawn courtyard around (0, 0) must stay open
+        assertFalse(SurvivalCatalog.isLabyrinthWallCell(0, 0, seed))
+        assertFalse(SurvivalCatalog.isLabyrinthWallCell(1, 0, seed))
+        // Odd-odd cells outside courtyard are solid impassable maze walls
+        assertTrue(SurvivalCatalog.isLabyrinthWallCell(3, 3, seed))
+        val wallX = 3 * SurvivalCatalog.MAZE_CELL_SIZE
+        val wallY = 3 * SurvivalCatalog.MAZE_CELL_SIZE
+        assertTrue(SurvivalCatalog.isPointInsideLabyrinthWall(wallX, wallY, seed))
+
+        // Forest river: spawn (0, 0) is dry land; river water is impassable off-bridge and walkable on bridges
+        assertFalse(SurvivalCatalog.isImpassableWater(0f, 0f, seed))
+        val bridgeY = SurvivalCatalog.BRIDGE_SPACING_Y
+        val midRiverY = bridgeY + SurvivalCatalog.BRIDGE_SPACING_Y * 0.5f
+        val riverXOnBridge = SurvivalCatalog.riverCenterXForBand(0, bridgeY, seed)
+        val riverXMid = SurvivalCatalog.riverCenterXForBand(0, midRiverY, seed)
+        assertTrue(SurvivalCatalog.isOnRiverBridge(bridgeY))
+        assertFalse("Bridge over river must be walkable", SurvivalCatalog.isImpassableWater(riverXOnBridge, bridgeY, seed))
+        assertTrue("River water away from bridge must block walking", SurvivalCatalog.isImpassableWater(riverXMid, midRiverY, seed))
+    }
 }

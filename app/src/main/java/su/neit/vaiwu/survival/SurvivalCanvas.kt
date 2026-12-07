@@ -248,6 +248,29 @@ fun SurvivalCanvas(
             worldSeed = snapshot.worldSeed,
         )
 
+        // 1b. Biome terrain features: TwilightForest winding rivers + wooden bridges, or AncientLabyrinth stone walls
+        if (snapshot.mapKind.hasRiver) {
+            drawForestRiversAndBridges(
+                camX = camX,
+                camY = camY,
+                centerX = centerX,
+                centerY = centerY,
+                worldScale = worldScale,
+                worldSeed = snapshot.worldSeed,
+                elapsedSec = snapshot.elapsedSec,
+            )
+        }
+        if (snapshot.mapKind.hasLabyrinthWalls) {
+            drawLabyrinthWalls(
+                camX = camX,
+                camY = camY,
+                centerX = centerX,
+                centerY = centerY,
+                worldScale = worldScale,
+                worldSeed = snapshot.worldSeed,
+            )
+        }
+
         // 2. Boss telegraphs & fire aura underneath actors
         if (snapshot.fireAuraRadius > 0f) {
             val p = toScreen(snapshot.playerX, snapshot.playerY)
@@ -717,6 +740,189 @@ private fun DrawScope.drawInfiniteFloor(
                     dstSize = overSize,
                 )
             }
+        }
+    }
+}
+
+private fun DrawScope.drawForestRiversAndBridges(
+    camX: Float,
+    camY: Float,
+    centerX: Float,
+    centerY: Float,
+    worldScale: Float,
+    worldSeed: Long,
+    elapsedSec: Float,
+) {
+    val minWorldX = camX - centerX / worldScale - 180f
+    val maxWorldX = camX + (size.width - centerX) / worldScale + 180f
+    val minWorldY = camY - centerY / worldScale - 140f
+    val maxWorldY = camY + (size.height - centerY) / worldScale + 140f
+
+    val minBand = floor((minWorldX - SurvivalCatalog.RIVER_OFFSET_X + SurvivalCatalog.RIVER_SPACING_X * 0.5f) / SurvivalCatalog.RIVER_SPACING_X).toInt() - 1
+    val maxBand = floor((maxWorldX - SurvivalCatalog.RIVER_OFFSET_X + SurvivalCatalog.RIVER_SPACING_X * 0.5f) / SurvivalCatalog.RIVER_SPACING_X).toInt() + 1
+
+    val stepY = 24f
+    val bankColor = Color(0xFF284B3AL).copy(alpha = 0.85f)
+    val shallowColor = Color(0xFF235D76L)
+    val deepColor = Color(0xFF173D58L)
+    val shimmerColor = Color(0xFF9BE6FFL).copy(alpha = 0.24f)
+
+    val halfW = SurvivalCatalog.RIVER_HALF_WIDTH * worldScale
+    val segH = stepY * worldScale + 3f
+
+    for (band in minBand..maxBand) {
+        val sampleX = SurvivalCatalog.riverCenterXForBand(band, camY, worldSeed)
+        if (sampleX < minWorldX - 180f || sampleX > maxWorldX + 180f) continue
+
+        // 1. River water channel (soft bank -> shallow turquoise -> deep twilight water -> ripples)
+        var wy = floor(minWorldY / stepY) * stepY
+        while (wy <= maxWorldY) {
+            val rx = SurvivalCatalog.riverCenterXForBand(band, wy, worldSeed)
+            val sx = centerX + (rx - camX) * worldScale
+            val sy = centerY + (wy - camY) * worldScale
+            drawRoundRect(bankColor, Offset(sx - halfW * 1.18f, sy), Size(halfW * 2.36f, segH), CornerRadius(halfW * 0.4f))
+            drawRoundRect(shallowColor, Offset(sx - halfW * 1.02f, sy), Size(halfW * 2.04f, segH), CornerRadius(halfW * 0.35f))
+            drawRoundRect(deepColor, Offset(sx - halfW * 0.78f, sy), Size(halfW * 1.56f, segH), CornerRadius(halfW * 0.3f))
+
+            val ripplePhase = sin(elapsedSec * 2.4f + wy * 0.035f + band * 1.3f)
+            val ripX = sx + ripplePhase * halfW * 0.35f
+            drawRoundRect(
+                color = shimmerColor,
+                topLeft = Offset(ripX - halfW * 0.18f, sy + segH * 0.3f),
+                size = Size(halfW * 0.36f, (3.2f * worldScale).coerceAtLeast(2f)),
+                cornerRadius = CornerRadius(2f),
+            )
+            wy += stepY
+        }
+
+        // 2. Warm oak wooden bridges spanning the river at periodic intervals
+        val minBridgeIdx = floor(minWorldY / SurvivalCatalog.BRIDGE_SPACING_Y).toInt()
+        val maxBridgeIdx = floor(maxWorldY / SurvivalCatalog.BRIDGE_SPACING_Y).toInt() + 1
+        val bridgeHalfH = SurvivalCatalog.BRIDGE_HALF_LENGTH * worldScale
+        val bridgeHalfW = (SurvivalCatalog.RIVER_HALF_WIDTH + 22f) * worldScale
+        val plankWood = Color(0xFF9E6B42L)
+        val plankAlt = Color(0xFF8C5C36L)
+        val railWood = Color(0xFF5D3A22L)
+        val postCap = Color(0xFFC48E5BL)
+
+        for (bIdx in minBridgeIdx..maxBridgeIdx) {
+            val by = bIdx * SurvivalCatalog.BRIDGE_SPACING_Y
+            if (by < minWorldY - 80f || by > maxWorldY + 80f) continue
+            val bx = SurvivalCatalog.riverCenterXForBand(band, by, worldSeed)
+            val sx = centerX + (bx - camX) * worldScale
+            val sy = centerY + (by - camY) * worldScale
+            val left = sx - bridgeHalfW
+            val top = sy - bridgeHalfH
+            val bw = bridgeHalfW * 2f
+            val bh = bridgeHalfH * 2f
+
+            // Bridge shadow on water
+            drawRoundRect(Color.Black.copy(alpha = 0.34f), Offset(left + 4f, top + 6f), Size(bw, bh), CornerRadius(6f))
+            // Base bridge deck
+            drawRoundRect(railWood, Offset(left - 2f, top - 2f), Size(bw + 4f, bh + 4f), CornerRadius(6f))
+            // Vertical wooden planks
+            val plankCount = 7
+            val plankW = bw / plankCount
+            for (p in 0 until plankCount) {
+                drawRect(
+                    color = if (p % 2 == 0) plankWood else plankAlt,
+                    topLeft = Offset(left + p * plankW + 1f, top + 2f),
+                    size = Size((plankW - 2f).coerceAtLeast(1f), bh - 4f),
+                )
+            }
+            // Top & bottom oak side railings + corner posts
+            val railH = (7f * worldScale).coerceAtLeast(4f)
+            drawRect(railWood, Offset(left, top), Size(bw, railH))
+            drawRect(railWood, Offset(left, top + bh - railH), Size(bw, railH))
+            val postSize = (10f * worldScale).coerceAtLeast(6f)
+            drawRoundRect(postCap, Offset(left - 2f, top - 2f), Size(postSize, postSize), CornerRadius(2f))
+            drawRoundRect(postCap, Offset(left + bw - postSize + 2f, top - 2f), Size(postSize, postSize), CornerRadius(2f))
+            drawRoundRect(postCap, Offset(left - 2f, top + bh - postSize + 2f), Size(postSize, postSize), CornerRadius(2f))
+            drawRoundRect(postCap, Offset(left + bw - postSize + 2f, top + bh - postSize + 2f), Size(postSize, postSize), CornerRadius(2f))
+        }
+    }
+}
+
+private fun DrawScope.drawLabyrinthWalls(
+    camX: Float,
+    camY: Float,
+    centerX: Float,
+    centerY: Float,
+    worldScale: Float,
+    worldSeed: Long,
+) {
+    val cell = SurvivalCatalog.MAZE_CELL_SIZE
+    val half = SurvivalCatalog.MAZE_WALL_HALF
+    val minCx = floor((camX - centerX / worldScale) / cell).toInt() - 1
+    val maxCx = floor((camX + (size.width - centerX) / worldScale) / cell).toInt() + 1
+    val minCy = floor((camY - centerY / worldScale) / cell).toInt() - 1
+    val maxCy = floor((camY + (size.height - centerY) / worldScale) / cell).toInt() + 1
+
+    val shadowColor = Color.Black.copy(alpha = 0.36f)
+    val wallFront = Color(0xFF27213AL)
+    val wallTop = Color(0xFF4B3F6BL)
+    val wallBevel = Color(0xFF705E96L)
+    val seamColor = Color(0xFF1D172DL).copy(alpha = 0.72f)
+
+    val halfPx = half * worldScale
+    val fullPx = halfPx * 2f
+    val capLift = (14f * worldScale).coerceAtLeast(6f)
+
+    for (cy in minCy..maxCy) {
+        for (cx in minCx..maxCx) {
+            if (!SurvivalCatalog.isLabyrinthWallCell(cx, cy, worldSeed)) continue
+            val sx = centerX + (cx * cell - camX) * worldScale
+            val sy = centerY + (cy * cell - camY) * worldScale
+            val left = sx - halfPx
+            val top = sy - halfPx
+
+            // Soft cast shadow onto dungeon floor
+            drawRoundRect(
+                color = shadowColor,
+                topLeft = Offset(left + 6f * worldScale, top + 8f * worldScale),
+                size = Size(fullPx, fullPx),
+                cornerRadius = CornerRadius(6f),
+            )
+            // Shaded lower stone masonry front face
+            drawRoundRect(
+                color = wallFront,
+                topLeft = Offset(left, top),
+                size = Size(fullPx, fullPx),
+                cornerRadius = CornerRadius(5f),
+            )
+            // Raised 2.5D stone top cap
+            val capH = (fullPx - capLift).coerceAtLeast(fullPx * 0.65f)
+            drawRoundRect(
+                color = wallTop,
+                topLeft = Offset(left + 2f, top - capLift * 0.35f),
+                size = Size(fullPx - 4f, capH),
+                cornerRadius = CornerRadius(4f),
+            )
+            // Top stone bevel highlight + brick seam lines
+            drawRect(
+                color = wallBevel,
+                topLeft = Offset(left + 4f, top - capLift * 0.35f + 2f),
+                size = Size((fullPx - 8f).coerceAtLeast(2f), (3.5f * worldScale).coerceAtLeast(2f)),
+            )
+            drawLine(
+                color = seamColor,
+                start = Offset(left + 3f, top - capLift * 0.35f + capH * 0.5f),
+                end = Offset(left + fullPx - 3f, top - capLift * 0.35f + capH * 0.5f),
+                strokeWidth = 1.5f,
+            )
+            drawLine(
+                color = seamColor,
+                start = Offset(sx, top - capLift * 0.35f + 2f),
+                end = Offset(sx, top - capLift * 0.35f + capH * 0.5f),
+                strokeWidth = 1.5f,
+            )
+            drawRoundRect(
+                color = seamColor,
+                topLeft = Offset(left, top),
+                size = Size(fullPx, fullPx),
+                cornerRadius = CornerRadius(5f),
+                style = Stroke(width = 2f),
+            )
         }
     }
 }

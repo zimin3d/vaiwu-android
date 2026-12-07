@@ -1,9 +1,11 @@
 package su.neit.vaiwu.survival
 
 import su.neit.vaiwu.combat.WeaponId
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Static balance tables, weapon/monster archetypes, wave schedule, and
@@ -40,6 +42,17 @@ object SurvivalCatalog {
 
     const val CHUNK_SIZE = 640f
     const val COVER_ASSET_COUNT = 4
+
+    // Rivers & wooden bridges (TwilightForest)
+    const val RIVER_SPACING_X = 1440f
+    const val RIVER_OFFSET_X = 520f
+    const val RIVER_HALF_WIDTH = 64f
+    const val BRIDGE_SPACING_Y = 460f
+    const val BRIDGE_HALF_LENGTH = 64f
+
+    // Infinite stone labyrinth walls (AncientLabyrinth)
+    const val MAZE_CELL_SIZE = 192f
+    const val MAZE_WALL_HALF = 44f
 
     /** Deterministic mapping from `characterId` (0..7) to signature active skill. */
     fun activeSkillForCharacter(characterId: Int): HeroActiveSkillKind = when (characterId) {
@@ -286,11 +299,68 @@ object SurvivalCatalog {
 
     /** Selects the final boss archetype for a given [mode] and [mapKind]. */
     fun finalBossFor(mode: SurvivalMode, mapKind: SurvivalMapKind): SurvivalEnemyKind =
-        if (mode.forceAbyssBoss || mapKind == SurvivalMapKind.TwilightForest) {
+        if (mode.forceAbyssBoss || mapKind != SurvivalMapKind.StoneRuins) {
             SurvivalEnemyKind.AbyssDragon
         } else {
             SurvivalEnemyKind.Golem
         }
+
+    /** World X center of the winding river band closest to [worldX] at [worldY]. */
+    fun nearestRiverCenterX(worldX: Float, worldY: Float, worldSeed: Long): Float {
+        val band = floor((worldX - RIVER_OFFSET_X + RIVER_SPACING_X * 0.5f) / RIVER_SPACING_X).toInt()
+        return riverCenterXForBand(band, worldY, worldSeed)
+    }
+
+    /** World X center of river [band] at [worldY]. */
+    fun riverCenterXForBand(band: Int, worldY: Float, worldSeed: Long): Float {
+        val seedPhase = ((worldSeed and 0xFFL).toFloat()) * 0.05f
+        val meander = sin(worldY * 0.0024f + band * 1.7f + seedPhase) * 110f
+        return RIVER_OFFSET_X + band * RIVER_SPACING_X + meander
+    }
+
+    /** True when [worldY] lies on one of the periodic wooden bridges crossing the river. */
+    fun isOnRiverBridge(worldY: Float): Boolean {
+        val nearestBridgeY = (worldY / BRIDGE_SPACING_Y).roundToInt() * BRIDGE_SPACING_Y
+        return abs(worldY - nearestBridgeY) <= BRIDGE_HALF_LENGTH
+    }
+
+    /** True when `(worldX, worldY)` is inside impassable river water (outside wooden bridges). */
+    fun isImpassableWater(worldX: Float, worldY: Float, worldSeed: Long, radius: Float = 0f): Boolean {
+        if (isOnRiverBridge(worldY)) return false
+        val rx = nearestRiverCenterX(worldX, worldY, worldSeed)
+        return abs(worldX - rx) < (RIVER_HALF_WIDTH + radius)
+    }
+
+    /**
+     * Deterministic infinite labyrinth wall cell predicate.
+     *
+     * Guarantees the spawn courtyard (`|cx| <= 1 && |cy| <= 1`) is open, every even-even
+     * intersection is open, and periodic thoroughfares keep the whole labyrinth connected.
+     */
+    fun isLabyrinthWallCell(cellX: Int, cellY: Int, worldSeed: Long): Boolean {
+        if (abs(cellX) <= 1 && abs(cellY) <= 1) return false
+        val evenX = (cellX and 1) == 0
+        val evenY = (cellY and 1) == 0
+        if (evenX && evenY) return false
+        if (!evenX && !evenY) return true
+        // Periodic wide thoroughfares prevent any unreachable closed rooms.
+        if (Math.floorMod(cellX, 6) == 0 || Math.floorMod(cellY, 6) == 0) return false
+        val h = mix64(
+            (cellX.toLong() * 73856093L) xor
+                (cellY.toLong() * 19349663L) xor
+                (worldSeed * 2654435761L),
+        )
+        return ((h ushr 16) and 0xFFL) < 126L
+    }
+
+    /** True if world point `(worldX, worldY)` lies inside a solid stone labyrinth wall. */
+    fun isPointInsideLabyrinthWall(worldX: Float, worldY: Float, worldSeed: Long, padding: Float = 0f): Boolean {
+        val cx = (worldX / MAZE_CELL_SIZE).roundToInt()
+        val cy = (worldY / MAZE_CELL_SIZE).roundToInt()
+        if (!isLabyrinthWallCell(cx, cy, worldSeed)) return false
+        val half = MAZE_WALL_HALF + padding
+        return abs(worldX - cx * MAZE_CELL_SIZE) <= half && abs(worldY - cy * MAZE_CELL_SIZE) <= half
+    }
 
     /** Scales a monster's HP by pet RPG level and elapsed run time. */
     fun scaledMonsterHp(baseHp: Int, heroLevel: Int, elapsedSec: Float, eliteMultiplier: Float = 1f): Int {
@@ -432,6 +502,13 @@ object SurvivalCatalog {
             val kind = pool[((h ushr 40) and 0x7FFFL).toInt() % pool.size]
             val x = chunkX * CHUNK_SIZE + margin + u * usable
             val y = chunkY * CHUNK_SIZE + margin + v * usable
+            // Keep obstacles out of rivers/bridges and solid labyrinth walls.
+            if (mapKind.hasRiver && abs(x - nearestRiverCenterX(x, y, worldSeed)) < RIVER_HALF_WIDTH + 64f) {
+                continue
+            }
+            if (mapKind.hasLabyrinthWalls && isPointInsideLabyrinthWall(x, y, worldSeed, padding = 48f)) {
+                continue
+            }
             // Avoid overlapping obstacles in the same chunk (keep comfortable kiting lanes).
             val minGap = 112f
             val tooClose = result.any { existing ->

@@ -634,6 +634,51 @@ class SurvivalEngine(
                 ry += (dy / dist) * push
             }
         }
+        // Solid labyrinth wall AABB collisions (smooth sliding along stone corridors)
+        if (mapKind.hasLabyrinthWalls) {
+            val baseCx = (rx / SurvivalCatalog.MAZE_CELL_SIZE).roundToInt()
+            val baseCy = (ry / SurvivalCatalog.MAZE_CELL_SIZE).roundToInt()
+            val half = SurvivalCatalog.MAZE_WALL_HALF
+            for (cy in (baseCy - 1)..(baseCy + 1)) {
+                for (cx in (baseCx - 1)..(baseCx + 1)) {
+                    if (!SurvivalCatalog.isLabyrinthWallCell(cx, cy, worldSeed)) continue
+                    val wx = cx * SurvivalCatalog.MAZE_CELL_SIZE
+                    val wy = cy * SurvivalCatalog.MAZE_CELL_SIZE
+                    val closestX = rx.coerceIn(wx - half, wx + half)
+                    val closestY = ry.coerceIn(wy - half, wy + half)
+                    val dx = rx - closestX
+                    val dy = ry - closestY
+                    val dSq = dx * dx + dy * dy
+                    if (dSq < radius * radius) {
+                        if (dSq > 0.0001f) {
+                            val d = hypot(dx, dy)
+                            val push = radius - d
+                            rx += (dx / d) * push
+                            ry += (dy / d) * push
+                        } else {
+                            // Inside box center fallback: push along shallowest axis
+                            val penX = (half + radius) - kotlin.math.abs(rx - wx)
+                            val penY = (half + radius) - kotlin.math.abs(ry - wy)
+                            if (penX < penY) {
+                                rx += if (rx >= wx) penX else -penX
+                            } else {
+                                ry += if (ry >= wy) penY else -penY
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Impassable river water outside wooden bridges (TwilightForest)
+        if (mapKind.hasRiver && !SurvivalCatalog.isOnRiverBridge(ry)) {
+            val riverX = SurvivalCatalog.nearestRiverCenterX(rx, ry, worldSeed)
+            val minClear = SurvivalCatalog.RIVER_HALF_WIDTH + radius
+            val dx = rx - riverX
+            if (kotlin.math.abs(dx) < minClear) {
+                rx = if (dx >= 0f) riverX + minClear else riverX - minClear
+            }
+        }
         apply(rx, ry)
     }
 
@@ -688,8 +733,14 @@ class SurvivalEngine(
         val effectiveMin = if (arch.stationary) min(minDist, 230f) else minDist
         val effectiveMax = if (arch.stationary) min(maxDist, 330f).coerceAtLeast(effectiveMin + 40f) else maxDist
         val dist = effectiveMin + nextFloat() * (effectiveMax - effectiveMin)
-        val x = playerX + cos(angle) * dist
-        val y = playerY + sin(angle) * dist
+        var x = playerX + cos(angle) * dist
+        var y = playerY + sin(angle) * dist
+        if (!arch.ignoresObstacles) {
+            resolveObstacleCollisions(x, y, arch.radius) { rx, ry ->
+                x = rx
+                y = ry
+            }
+        }
         val mult = when {
             isBoss -> 1.15f
             isElite -> 1.10f
@@ -1031,6 +1082,12 @@ class SurvivalEngine(
             p.y += p.vy * dt
             p.lifeLeft -= dt
             var remove = p.lifeLeft <= 0f
+            if (!remove && !p.fromPlayer && mapKind.hasLabyrinthWalls &&
+                SurvivalCatalog.isPointInsideLabyrinthWall(p.x, p.y, worldSeed, padding = p.radius * 0.5f)
+            ) {
+                addRingEffect(p.x, p.y, 16f, p.element)
+                remove = true
+            }
 
             if (!remove && p.fromPlayer) {
                 spatialGrid.queryCircle(p.x, p.y, p.radius + 38f) { idx ->

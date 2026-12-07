@@ -48,6 +48,8 @@ enum class SurvivalMapKind(
     val obstaclePool: List<SurvivalObstacleKind>,
     val minObstaclesPerChunk: Int,
     val maxObstaclesPerChunk: Int,
+    val hasRiver: Boolean = false,
+    val hasLabyrinthWalls: Boolean = false,
 ) {
     StoneRuins(
         floorTiles = listOf(
@@ -91,6 +93,26 @@ enum class SurvivalMapKind(
         ),
         minObstaclesPerChunk = 2,
         maxObstaclesPerChunk = 4,
+        hasRiver = true,
+    ),
+    AncientLabyrinth(
+        floorTiles = listOf(
+            "survival_floor_tile.png",
+            "survival_floor_ruins_rune.png",
+            "survival_floor_ruins_moss.png",
+        ),
+        previewTile = "survival_floor_tile.png",
+        fallbackTileA = 0xFF19152AL,
+        fallbackTileB = 0xFF231D38L,
+        obstaclePool = listOf(
+            SurvivalObstacleKind.Brazier,
+            SurvivalObstacleKind.Crystal,
+            SurvivalObstacleKind.Pillar,
+            SurvivalObstacleKind.RuinArch,
+        ),
+        minObstaclesPerChunk = 1,
+        maxObstaclesPerChunk = 2,
+        hasLabyrinthWalls = true,
     ),
 }
 

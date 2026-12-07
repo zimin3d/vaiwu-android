@@ -27,8 +27,95 @@ internal object SurvivalMusicSynth {
         val samples = when (mapKind) {
             SurvivalMapKind.StoneRuins -> renderRuinsTheme(sampleRate)
             SurvivalMapKind.TwilightForest -> renderForestTheme(sampleRate)
+            SurvivalMapKind.AncientLabyrinth -> renderLabyrinthTheme(sampleRate)
         }
         return floatToPcm16(samples)
+    }
+
+    /**
+     * Ancient Labyrinth: echoing mysterious dungeon theme in C minor / Phrygian
+     * (120 BPM, 32 bars = 128 beats = 64.0 seconds).
+     */
+    private fun renderLabyrinthTheme(sr: Int): FloatArray {
+        val bpm = 120.0
+        val beatSec = 60.0 / bpm
+        val totalBars = 32
+        val totalSamples = (totalBars * 4 * beatSec * sr).roundToInt()
+        val buf = FloatArray(totalSamples)
+
+        val bassNotes = intArrayOf(
+            48, 46, 44, 43, 48, 51, 53, 43,
+            48, 46, 44, 43, 44, 46, 50, 43,
+            51, 46, 48, 44, 53, 51, 50, 43,
+            48, 43, 44, 46, 53, 48, 44, 43,
+        )
+        val chords = arrayOf(
+            intArrayOf(60, 63, 67, 72), intArrayOf(58, 62, 65, 70), intArrayOf(56, 60, 63, 68), intArrayOf(55, 59, 62, 67),
+            intArrayOf(60, 63, 67, 72), intArrayOf(63, 67, 70, 75), intArrayOf(65, 68, 72, 77), intArrayOf(59, 62, 67, 71),
+            intArrayOf(60, 63, 67, 72), intArrayOf(58, 62, 65, 70), intArrayOf(56, 60, 63, 68), intArrayOf(55, 59, 62, 67),
+            intArrayOf(56, 60, 63, 68), intArrayOf(58, 62, 65, 70), intArrayOf(62, 65, 68, 74), intArrayOf(59, 62, 67, 71),
+            intArrayOf(63, 67, 70, 75), intArrayOf(58, 62, 65, 70), intArrayOf(60, 63, 67, 72), intArrayOf(56, 60, 63, 68),
+            intArrayOf(65, 68, 72, 77), intArrayOf(63, 67, 70, 75), intArrayOf(62, 65, 68, 74), intArrayOf(59, 62, 67, 71),
+            intArrayOf(60, 63, 67, 72), intArrayOf(55, 59, 62, 67), intArrayOf(56, 60, 63, 68), intArrayOf(58, 62, 65, 70),
+            intArrayOf(65, 68, 72, 77), intArrayOf(60, 63, 67, 72), intArrayOf(56, 60, 63, 68), intArrayOf(59, 62, 67, 71),
+        )
+        val melody = intArrayOf(
+            72, -1, 75, 79, 77, -1, 75, 74, 74, -1, 70, 74, 77, -1, 75, -1,
+            72, -1, 75, 72, 68, -1, 72, -1, 71, -1, 74, 79, 74, -1, -1, -1,
+            72, -1, 75, 79, 84, -1, 82, 79, 79, -1, 77, 75, 74, -1, 75, -1,
+            77, -1, 75, 72, 68, -1, 72, 75, 74, -1, 71, 74, 79, -1, 74, -1,
+            72, 75, 79, -1, 82, -1, 79, 77, 74, -1, 77, 82, 80, -1, 77, -1,
+            75, -1, 72, 68, 72, 75, 77, 75, 74, -1, 71, 67, 71, -1, 74, -1,
+            75, -1, 79, 80, 84, -1, 80, 79, 77, -1, 82, 79, 77, -1, 74, -1,
+            77, 79, 80, -1, 79, 77, 75, 72, 74, -1, 79, 77, 74, -1, 71, -1,
+            79, -1, 82, 84, 87, -1, 84, 82, 82, -1, 79, 77, 74, -1, 77, -1,
+            75, -1, 79, 84, 82, -1, 79, 75, 77, -1, 75, 72, 75, -1, 79, -1,
+            80, -1, 84, 87, 84, -1, 82, 80, 79, -1, 82, 79, 75, -1, 79, -1,
+            77, -1, 80, 82, 84, -1, 80, 77, 79, -1, 83, 79, 74, -1, -1, -1,
+            72, -1, -1, 75, 79, -1, -1, 77, 74, -1, -1, 71, 74, -1, -1, -1,
+            72, -1, -1, 68, 72, -1, 75, -1, 74, -1, 77, -1, 82, -1, 77, -1,
+            77, -1, 80, 79, 77, -1, 75, 72, 79, -1, 75, 77, 79, -1, 84, -1,
+            80, -1, 79, 75, 72, -1, 75, 77, 74, -1, 71, 74, 79, -1, 74, -1,
+        )
+
+        for (bar in 0 until totalBars) {
+            val barBeat = bar * 4.0
+            val bassFreq = midiToFreq(bassNotes[bar])
+            val chord = chords[bar]
+            val isEcho = bar in 24..27
+            if (bar >= 8) {
+                val padAmp = if (isEcho) 0.10f else 0.075f
+                mixWarmPad(buf, sr, barBeat * beatSec, beatSec * 4.0, midiToFreq(chord[0]), padAmp)
+                mixWarmPad(buf, sr, barBeat * beatSec, beatSec * 4.0, midiToFreq(chord[2]), padAmp * 0.75f)
+            }
+            if (isEcho) {
+                mixBassNote(buf, sr, barBeat * beatSec, beatSec * 3.7, bassFreq, 0.19f)
+            } else {
+                mixBassNote(buf, sr, barBeat * beatSec, beatSec * 1.2, bassFreq, 0.23f)
+                mixBassNote(buf, sr, (barBeat + 1.5) * beatSec, beatSec * 0.55, bassFreq * 1.5, 0.15f)
+                mixBassNote(buf, sr, (barBeat + 2.0) * beatSec, beatSec * 1.1, bassFreq, 0.21f)
+                mixBassNote(buf, sr, (barBeat + 3.0) * beatSec, beatSec * 0.85, bassFreq * 1.5, 0.16f)
+            }
+            for (step in 0 until 8) {
+                val note = chord[step % chord.size]
+                mixCelestaNote(buf, sr, (barBeat + step * 0.5) * beatSec, beatSec * 1.0, midiToFreq(note), if (step % 2 == 0) 0.11f else 0.08f)
+            }
+            if (!isEcho) {
+                for (b in 0 until 4) {
+                    val t = (barBeat + b) * beatSec
+                    if (b == 0 || b == 2) mixSoftKick(buf, sr, t, 0.17f) else mixSoftShaker(buf, sr, t, 0.048f, seed = bar * 29 + b * 11)
+                }
+            }
+        }
+        for (i in melody.indices) {
+            val note = melody[i]
+            if (note < 0) continue
+            val isHeld = (i + 1 < melody.size && melody[i + 1] < 0)
+            mixFluteLead(buf, sr, i * 0.5 * beatSec, beatSec * (if (isHeld) 1.1 else 0.54), midiToFreq(note), 0.17f)
+        }
+        applyCyclicEcho(buf, sr, delaySec = beatSec * 0.75, feedback = 0.26f)
+        softLimit(buf, gain = 0.84f)
+        return buf
     }
 
     /** Renders a complete WAV file ready for Android MediaPlayer looping. */
