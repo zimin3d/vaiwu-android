@@ -357,8 +357,9 @@ fun HomesteadScreen(
                             .padding(VaiwuSpacing.small),
                         horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
                     ) {
-                        VaiwuSecondaryButton(
+                        HomesteadToolbarButton(
                             text = stringResource(R.string.homestead_btn_decorate),
+                            primary = false,
                             onClick = {
                                 if (snapshot.zone != HomesteadZone.HouseInterior) {
                                     engine.toggleZone()
@@ -368,13 +369,15 @@ fun HomesteadScreen(
                             },
                             modifier = Modifier.weight(1f),
                         )
-                        VaiwuSecondaryButton(
+                        HomesteadToolbarButton(
                             text = stringResource(R.string.homestead_btn_inventory),
+                            primary = false,
                             onClick = { modal = HomesteadModal.Inventory },
                             modifier = Modifier.weight(1f),
                         )
-                        VaiwuPrimaryButton(
+                        HomesteadToolbarButton(
                             text = stringResource(R.string.homestead_btn_shop),
+                            primary = true,
                             onClick = { modal = HomesteadModal.Shop },
                             modifier = Modifier.weight(1f),
                         )
@@ -438,6 +441,44 @@ fun HomesteadScreen(
                 onClose = { modal = HomesteadModal.None },
             )
             HomesteadModal.None -> Unit
+        }
+    }
+}
+
+@Composable
+private fun HomesteadToolbarButton(
+    text: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val container = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+    val content = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val border = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    Surface(
+        shape = RoundedCornerShape(VaiwuRadius.field),
+        color = container,
+        border = BorderStroke(1.dp, border),
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(VaiwuRadius.field))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = content,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

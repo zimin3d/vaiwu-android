@@ -127,6 +127,7 @@ fun HomesteadCanvas(
 
     val currentSnapshot by rememberUpdatedState(snapshot)
     val currentEditMode by rememberUpdatedState(editMode)
+    val currentPlacingKind by rememberUpdatedState(placingKind)
     val currentFindAt by rememberUpdatedState(onFindFurnitureAt)
     val currentCheckMove by rememberUpdatedState(onCheckValidMove)
     val currentCommitDrag by rememberUpdatedState(onCommitDragMove)
@@ -144,12 +145,17 @@ fun HomesteadCanvas(
                         widthPx = size.width.toFloat(),
                         heightPx = size.height.toFloat(),
                         snap = currentSnapshot,
+                        editMode = currentEditMode,
                     )
                     val startTx = floor((origin.x - startLayout.originX) / startLayout.tilePx).toInt()
                     val startTy = floor((origin.y - startLayout.originY) / startLayout.tilePx).toInt()
 
-                    // In Edit Mode inside the house, check if user pressed on a furniture item to drag it!
-                    val grabbedItem = if (currentEditMode && currentSnapshot.zone == HomesteadZone.HouseInterior) {
+                    // Only grab existing furniture for drag-and-drop when NOT actively placing a new item from inventory.
+                    val grabbedItem = if (
+                        currentEditMode &&
+                        currentPlacingKind == null &&
+                        currentSnapshot.zone == HomesteadZone.HouseInterior
+                    ) {
                         currentFindAt(startTx, startTy)
                     } else {
                         null
@@ -189,6 +195,7 @@ fun HomesteadCanvas(
                                     widthPx = size.width.toFloat(),
                                     heightPx = size.height.toFloat(),
                                     snap = currentSnapshot,
+                                    editMode = currentEditMode,
                                 )
                                 val curTx = floor((change.position.x - curLayout.originX) / curLayout.tilePx).toInt() - grabOffsetX
                                 val curTy = floor((change.position.y - curLayout.originY) / curLayout.tilePx).toInt() - grabOffsetY
@@ -226,7 +233,7 @@ fun HomesteadCanvas(
                 }
             },
     ) {
-        val layout = computeCameraLayout(size.width, size.height, snapshot)
+        val layout = computeCameraLayout(size.width, size.height, snapshot, editMode)
         val tilePx = layout.tilePx
 
         // Cohesive dark Vaiwu canvas backdrop
@@ -305,7 +312,12 @@ private data class CameraLayout(
     val originY: Float,
 )
 
-private fun computeCameraLayout(widthPx: Float, heightPx: Float, snap: HomesteadSnapshot): CameraLayout {
+private fun computeCameraLayout(
+    widthPx: Float,
+    heightPx: Float,
+    snap: HomesteadSnapshot,
+    editMode: Boolean,
+): CameraLayout {
     val shortSide = minOf(widthPx, heightPx).coerceAtLeast(320f)
     val tilePx = if (snap.zone == HomesteadZone.HouseInterior) {
         (widthPx / (snap.gridWidth + 0.6f)).coerceIn(36f, 88f)
@@ -321,8 +333,9 @@ private fun computeCameraLayout(widthPx: Float, heightPx: Float, snap: Homestead
         val desired = widthPx * 0.5f - snap.playerX * tilePx
         desired.coerceIn(widthPx - mapW - 16f, 16f)
     }
+    val verticalBias = if (editMode && snap.zone == HomesteadZone.HouseInterior) 0.34f else 0.44f
     val originY = if (mapH <= heightPx) {
-        (heightPx - mapH) * 0.44f
+        (heightPx - mapH) * verticalBias
     } else {
         val desired = heightPx * 0.5f - snap.playerY * tilePx
         desired.coerceIn(heightPx - mapH - 24f, 24f)
