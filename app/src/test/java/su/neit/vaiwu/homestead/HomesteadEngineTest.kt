@@ -65,9 +65,10 @@ class HomesteadEngineTest {
         }
         assertTrue("Tapping bed should emit OpenSleep upon arrival", sleepTriggered)
 
-        // Switch to yard and tap mailbox at (9, 4)
+        // Switch to yard and tap mailbox
         engine.toggleZone()
-        assertTrue(engine.tapTile(9, 4))
+        val mailbox = HomesteadCatalog.yardProps.first { it.action == FurnitureAction.Mailbox }
+        assertTrue(engine.tapTile(mailbox.tileX, mailbox.tileY))
         var mailboxChecked = false
         for (i in 0 until 200) {
             val events = engine.step(0.05f)
@@ -77,6 +78,13 @@ class HomesteadEngineTest {
             }
         }
         assertTrue("Tapping mailbox in yard should emit CheckMailbox", mailboxChecked)
+        // Regression guard: yard props must stay grounded with their shadows (no large negative Y offset)
+        for (prop in HomesteadCatalog.yardProps) {
+            assertTrue(
+                "Yard prop ${prop.id} anchorYOffsetTiles=${prop.anchorYOffsetTiles} should stay grounded",
+                prop.anchorYOffsetTiles >= -0.2f,
+            )
+        }
     }
 
     @Test

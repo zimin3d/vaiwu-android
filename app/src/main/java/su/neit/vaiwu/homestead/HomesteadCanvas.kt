@@ -600,25 +600,21 @@ private fun DrawScope.drawYardExterior(
     val tilePx = layout.tilePx
     val ox = layout.originX
     val oy = layout.originY
+    val mapW = snapshot.gridWidth * tilePx
+    val mapH = snapshot.gridHeight * tilePx
     val grassImg = bitmaps[HomesteadCatalog.YARD_GRASS_ASSET]?.asImageBitmap()
-    val pathImg = bitmaps[HomesteadCatalog.YARD_PATH_ASSET]?.asImageBitmap()
-    val cloverImg = bitmaps[HomesteadCatalog.YARD_CLOVER_ASSET]?.asImageBitmap()
     val tileIntSize = IntSize(tilePx.roundToInt() + 1, tilePx.roundToInt() + 1)
 
+    // 1. Unified seamless sunlit meadow grass across the entire yard (zero square patch seams)
     for (ty in 0 until snapshot.gridHeight) {
         val py = oy + ty * tilePx
         for (tx in 0 until snapshot.gridWidth) {
             val px = ox + tx * tilePx
-            val img = when {
-                HomesteadCatalog.isYardPathTile(tx, ty) -> pathImg ?: grassImg
-                HomesteadCatalog.isYardCloverTile(tx, ty) -> cloverImg ?: grassImg
-                else -> grassImg
-            }
-            if (img != null) {
-                drawImage(img, dstOffset = IntOffset(px.roundToInt(), py.roundToInt()), dstSize = tileIntSize)
+            if (grassImg != null) {
+                drawImage(grassImg, dstOffset = IntOffset(px.roundToInt(), py.roundToInt()), dstSize = tileIntSize)
             } else {
                 drawRect(
-                    color = if (HomesteadCatalog.isYardPathTile(tx, ty)) Color(0xFF4A4038L) else Color(0xFF284734L),
+                    color = Color(0xFF4E7C48L),
                     topLeft = Offset(px, py),
                     size = Size(tilePx + 1f, tilePx + 1f),
                 )
@@ -626,24 +622,16 @@ private fun DrawScope.drawYardExterior(
         }
     }
 
-    val mapW = snapshot.gridWidth * tilePx
-    val mapH = snapshot.gridHeight * tilePx
-    drawRect(
-        color = Color(0xFF6E4B32L),
-        topLeft = Offset(ox + 2f, oy + 2f),
-        size = Size(mapW - 4f, mapH - 4f),
-        style = Stroke(width = 6f),
-    )
+    // 2. Soft organic meadow grass tufts & delicate wildflowers (outside walkway & cottage footprint)
+    drawYardWildflowers(layout, snapshot.gridWidth, snapshot.gridHeight)
 
-    val doorX = ox + snapshot.doorTileX * tilePx
-    val doorY = oy + snapshot.doorTileY * tilePx
-    drawRoundRect(
-        color = Color(Palette.Accent).copy(alpha = 0.25f),
-        topLeft = Offset(doorX + tilePx * 0.15f, doorY + tilePx * 0.15f),
-        size = Size(tilePx * 1.7f, tilePx * 0.7f),
-        cornerRadius = CornerRadius(8f),
-    )
+    // 3. Cozy rounded warm cobblestone garden walkway from cottage steps to front gate + mailbox spur
+    drawYardCobblestonePath(layout)
 
+    // 4. Wooden cottage garden fence around the perimeter with open front gate at tx = 6..7
+    drawYardWoodenFence(ox, oy, mapW, mapH, tilePx, snapshot.gridWidth, snapshot.gridHeight)
+
+    // 5. Y-sorted yard props + heroine
     val heroSortY = snapshot.playerY
     val behind = snapshot.yardProps.filter { (it.tileY + it.heightTiles) <= heroSortY }.sortedBy { it.tileY + it.heightTiles }
     val front = snapshot.yardProps.filter { (it.tileY + it.heightTiles) > heroSortY }.sortedBy { it.tileY + it.heightTiles }
@@ -652,14 +640,171 @@ private fun DrawScope.drawYardExterior(
     drawHeroine(layout, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
     for (prop in front) drawYardProp(layout, prop, bitmaps[prop.assetFile])
 
+    // 6. Subtle time-of-day atmosphere + warm lantern glow at sunset/night
+    val isEveningOrNight = hour >= 17 || hour <= 6
     val tint = when (hour) {
-        in 6..9 -> Color(0xFFFFC98CL).copy(alpha = 0.08f)
-        in 17..20 -> Color(0xFFE07C9CL).copy(alpha = 0.14f)
-        in 21..23, in 0..5 -> Color(0xFF141838L).copy(alpha = 0.34f)
+        in 6..9 -> Color(0xFFFFD89EL).copy(alpha = 0.08f)
+        in 17..20 -> Color(0xFFE08AA8L).copy(alpha = 0.14f)
+        in 21..23, in 0..5 -> Color(0xFF141B3CL).copy(alpha = 0.34f)
         else -> Color.Transparent
     }
     if (tint.alpha > 0f) {
         drawRect(color = tint, topLeft = Offset(ox, oy), size = Size(mapW, mapH))
+    }
+    if (isEveningOrNight) {
+        val glowAlpha = if (hour in 21..23 || hour in 0..5) 0.28f else 0.16f
+        val doorCenter = Offset(ox + 7.0f * tilePx, oy + 4.15f * tilePx)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFFFD478L).copy(alpha = glowAlpha), Color.Transparent),
+                center = doorCenter,
+                radius = tilePx * 2.1f,
+            ),
+            radius = tilePx * 2.1f,
+            center = doorCenter,
+        )
+    }
+}
+
+private fun DrawScope.drawYardWildflowers(layout: CameraLayout, gridW: Int, gridH: Int) {
+    val tilePx = layout.tilePx
+    val ox = layout.originX
+    val oy = layout.originY
+    val petalPalette = listOf(
+        Color(0xFFFFF3D4L),
+        Color(0xFFE7C6FFL),
+        Color(0xFFFFD67AL),
+        Color(0xFFFFC1D8L),
+    )
+    for (ty in 1 until gridH - 1) {
+        for (tx in 1 until gridW - 1) {
+            if (HomesteadCatalog.isYardPathTile(tx, ty)) continue
+            if (tx in 5..8 && ty in 1..3) continue
+            val h = ((tx * 73856093) xor (ty * 19349663)) and 0x7FFFFFFF
+            if (h % 5 != 0) continue
+            val cx = ox + (tx + 0.28f + ((h shr 3) % 45) / 100f) * tilePx
+            val cy = oy + (ty + 0.28f + ((h shr 9) % 45) / 100f) * tilePx
+            // Delicate wildflower cluster with tiny soft leaf dots underneath
+            val leaf = Color(0xFF345E32L).copy(alpha = 0.72f)
+            val r = (tilePx * 0.048f).coerceAtLeast(2.2f)
+            drawCircle(leaf, radius = r * 1.15f, center = Offset(cx - r * 1.1f, cy + r * 0.6f))
+            drawCircle(leaf, radius = r * 1.05f, center = Offset(cx + r * 0.9f, cy + r * 0.8f))
+            val petal = petalPalette[(h shr 14) % petalPalette.size]
+            drawCircle(petal, radius = r, center = Offset(cx - r * 1.3f, cy - r * 0.4f))
+            drawCircle(petal, radius = r * 0.85f, center = Offset(cx + r * 1.1f, cy + r * 0.2f))
+            drawCircle(Color(0xFFFFE078L), radius = r * 0.45f, center = Offset(cx - r * 1.3f, cy - r * 0.4f))
+        }
+    }
+}
+
+private fun DrawScope.drawYardCobblestonePath(layout: CameraLayout) {
+    val tilePx = layout.tilePx
+    val ox = layout.originX
+    val oy = layout.originY
+
+    // Soft grassy-earth outer border & warm sandy-gravel walkway bed from cottage steps to open gate
+    val mainX = ox + 6.12f * tilePx
+    val mainY = oy + 3.96f * tilePx
+    val mainW = 1.76f * tilePx
+    val mainH = 7.94f * tilePx
+    drawRoundRect(
+        color = Color(0xFF3A5E35L).copy(alpha = 0.58f),
+        topLeft = Offset(mainX - 4f, mainY - 2f),
+        size = Size(mainW + 8f, mainH + 4f),
+        cornerRadius = CornerRadius(tilePx * 0.40f),
+    )
+    drawRoundRect(
+        color = Color(0xFFC5B089L),
+        topLeft = Offset(mainX, mainY),
+        size = Size(mainW, mainH),
+        cornerRadius = CornerRadius(tilePx * 0.34f),
+    )
+
+    // Warm individual rounded flagstones along the path
+    val stoneLight = Color(0xFFDFD1B5L)
+    val stoneMid = Color(0xFFD2C1A2L)
+    val stoneShadow = Color(0xFF8B785DL).copy(alpha = 0.55f)
+    for (row in 0..13) {
+        val py = oy + (4.16f + row * 0.54f) * tilePx
+        val even = (row % 2 == 0)
+        val offset = if (even) 0.12f else 0.04f
+        val leftStoneX = ox + (6.22f + offset) * tilePx
+        val rightStoneX = ox + (7.02f - offset * 0.45f) * tilePx
+        val sw1 = tilePx * (if (even) 0.64f else 0.56f)
+        val sw2 = tilePx * (if (even) 0.56f else 0.66f)
+        val sh = tilePx * 0.36f
+        val cr = CornerRadius(tilePx * 0.14f)
+        drawRoundRect(stoneShadow, Offset(leftStoneX, py + 2.5f), Size(sw1, sh), cr)
+        drawRoundRect(if (even) stoneLight else stoneMid, Offset(leftStoneX, py), Size(sw1, sh), cr)
+        drawRoundRect(stoneShadow, Offset(rightStoneX, py + 2.5f), Size(sw2, sh), cr)
+        drawRoundRect(if (even) stoneMid else stoneLight, Offset(rightStoneX, py), Size(sw2, sh), cr)
+    }
+
+    // Organic stepping stones directly on the grass leading from the main walkway to the mailbox
+    val crSmall = CornerRadius(tilePx * 0.14f)
+    drawRoundRect(stoneShadow, Offset(ox + 8.02f * tilePx, oy + 5.44f * tilePx + 2.5f), Size(tilePx * 0.44f, tilePx * 0.32f), crSmall)
+    drawRoundRect(stoneLight, Offset(ox + 8.02f * tilePx, oy + 5.44f * tilePx), Size(tilePx * 0.44f, tilePx * 0.32f), crSmall)
+    drawRoundRect(stoneShadow, Offset(ox + 8.54f * tilePx, oy + 5.56f * tilePx + 2.5f), Size(tilePx * 0.38f, tilePx * 0.28f), crSmall)
+    drawRoundRect(stoneMid, Offset(ox + 8.54f * tilePx, oy + 5.56f * tilePx), Size(tilePx * 0.38f, tilePx * 0.28f), crSmall)
+}
+
+private fun DrawScope.drawYardWoodenFence(
+    ox: Float,
+    oy: Float,
+    mapW: Float,
+    mapH: Float,
+    tilePx: Float,
+    gridW: Int,
+    gridH: Int,
+) {
+    val woodDark = Color(0xFF4A301EL)
+    val woodMid = Color(0xFF8C5B38L)
+    val woodLight = Color(0xFFB37B4EL)
+    val shadow = Color.Black.copy(alpha = 0.26f)
+    val pad = tilePx * 0.12f
+    val postW = (tilePx * 0.16f).coerceAtLeast(6f)
+    val postH = (tilePx * 0.34f).coerceAtLeast(12f)
+    val railH = (tilePx * 0.08f).coerceAtLeast(3.5f)
+
+    // Top fence rails & posts
+    drawRect(shadow, Offset(ox + pad, oy + pad + railH * 2.2f), Size(mapW - pad * 2f, railH * 1.2f))
+    drawRect(woodMid, Offset(ox + pad, oy + pad), Size(mapW - pad * 2f, railH))
+    drawRect(woodMid, Offset(ox + pad, oy + pad + railH * 1.5f), Size(mapW - pad * 2f, railH))
+    for (tx in 0..gridW) {
+        val px = ox + (tx * tilePx).coerceIn(pad, mapW - pad - postW)
+        drawRoundRect(woodDark, Offset(px - 1f, oy + pad - 3f), Size(postW + 2f, postH + 2f), CornerRadius(3f))
+        drawRoundRect(woodLight, Offset(px, oy + pad - 2f), Size(postW, postH), CornerRadius(2.5f))
+    }
+
+    // Bottom fence rails & posts with OPEN front gate at tx = 6..7 (6.0..8.0)
+    val botY = oy + mapH - pad - postH * 0.55f
+    val leftSegW = 6.0f * tilePx - pad
+    val rightSegX = ox + 8.0f * tilePx
+    val rightSegW = mapW - 8.0f * tilePx - pad
+    drawRect(woodMid, Offset(ox + pad, botY), Size(leftSegW, railH))
+    drawRect(woodMid, Offset(ox + pad, botY + railH * 1.4f), Size(leftSegW, railH))
+    drawRect(woodMid, Offset(rightSegX, botY), Size(rightSegW, railH))
+    drawRect(woodMid, Offset(rightSegX, botY + railH * 1.4f), Size(rightSegW, railH))
+    for (tx in 0..gridW) {
+        if (tx == 7) continue // Open gate center
+        val px = ox + (tx * tilePx).coerceIn(pad, mapW - pad - postW)
+        val isGatePost = (tx == 6 || tx == 8)
+        val h = if (isGatePost) postH * 1.18f else postH
+        val yTop = botY - (h - postH) - 2f
+        drawRoundRect(woodDark, Offset(px - 1f, yTop - 1f), Size(postW + 2f, h + 2f), CornerRadius(3f))
+        drawRoundRect(woodLight, Offset(px, yTop), Size(postW, h), CornerRadius(2.5f))
+    }
+
+    // Left & Right side fence rails & posts
+    val sideRailW = (tilePx * 0.10f).coerceAtLeast(4f)
+    drawRect(woodMid, Offset(ox + pad + postW * 0.25f, oy + pad), Size(sideRailW, mapH - pad * 2f))
+    drawRect(woodMid, Offset(ox + mapW - pad - postW * 0.75f, oy + pad), Size(sideRailW, mapH - pad * 2f))
+    for (ty in 1 until gridH) {
+        val py = oy + ty * tilePx - postH * 0.4f
+        drawRoundRect(woodDark, Offset(ox + pad - 1f, py - 1f), Size(postW + 2f, postH + 2f), CornerRadius(3f))
+        drawRoundRect(woodLight, Offset(ox + pad, py), Size(postW, postH), CornerRadius(2.5f))
+        drawRoundRect(woodDark, Offset(ox + mapW - pad - postW - 1f, py - 1f), Size(postW + 2f, postH + 2f), CornerRadius(3f))
+        drawRoundRect(woodLight, Offset(ox + mapW - pad - postW, py), Size(postW, postH), CornerRadius(2.5f))
     }
 }
 
@@ -735,12 +880,14 @@ private fun DrawScope.drawYardProp(
     val boxW = prop.widthTiles * tilePx
     val boxH = prop.heightTiles * tilePx
     val cx = left + boxW * 0.5f
-    val bottomY = top + boxH
+    val visualBaseY = top + boxH + prop.anchorYOffsetTiles * tilePx
 
+    val shadowW = if (prop.widthTiles >= 3) boxW * 0.88f else (boxW * 0.96f).coerceAtLeast(tilePx * 0.72f)
+    val shadowH = if (prop.widthTiles >= 3) tilePx * 0.42f else tilePx * 0.30f
     drawOval(
-        color = Color.Black.copy(alpha = 0.30f),
-        topLeft = Offset(left + boxW * 0.08f, bottomY - tilePx * 0.25f),
-        size = Size(boxW * 0.84f, tilePx * 0.35f),
+        color = Color.Black.copy(alpha = 0.28f),
+        topLeft = Offset(cx - shadowW * 0.5f, visualBaseY - shadowH * 0.68f),
+        size = Size(shadowW, shadowH),
     )
 
     if (bmp != null) {
@@ -748,7 +895,7 @@ private fun DrawScope.drawYardProp(
         val aspect = bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
         val targetW = (targetH * aspect).roundToInt().coerceAtLeast(24)
         val drawX = (cx - targetW * 0.5f).roundToInt()
-        val drawY = (bottomY - targetH + prop.anchorYOffsetTiles * tilePx + tilePx * 0.08f).roundToInt()
+        val drawY = (visualBaseY - targetH + tilePx * 0.06f).roundToInt()
         drawImage(
             image = bmp.asImageBitmap(),
             dstOffset = IntOffset(drawX, drawY),
