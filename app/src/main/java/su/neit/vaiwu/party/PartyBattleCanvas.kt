@@ -125,39 +125,40 @@ fun PartyBattleCanvas(
         val shakeX = if (snapshot.screenShake > 0.01f) sin(snapshot.elapsedSec * 65f) * snapshot.screenShake * 10f else 0f
         val shakeY = if (snapshot.screenShake > 0.01f) sin(snapshot.elapsedSec * 52f + 1.2f) * snapshot.screenShake * 6f else 0f
 
-        // 1. Backdrop sky + tiled stage floor
-        val horizonY = h * 0.34f
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF141028L), Color(0xFF281F47L)),
-                startY = 0f,
-                endY = horizonY,
-            ),
-            topLeft = Offset.Zero,
-            size = Size(w, horizonY + 4f),
-        )
-        val floorImg = bitmaps[snapshot.stage.floorAsset]?.asImageBitmap()
-        val tileSize = (minOf(w, h) * 0.26f).roundToInt().coerceIn(64, 140)
-        if (floorImg != null) {
-            var y = horizonY.roundToInt()
-            while (y < h.roundToInt()) {
-                var x = 0
-                while (x < w.roundToInt()) {
-                    drawImage(floorImg, dstOffset = IntOffset(x, y), dstSize = IntSize(tileSize + 1, tileSize + 1))
-                    x += tileSize
-                }
-                y += tileSize
-            }
+        // 1. Full widescreen anime JRPG stage backdrop (center-crop cover)
+        val bgImg = bitmaps[snapshot.stage.floorAsset]?.asImageBitmap()
+        if (bgImg != null && bgImg.width > 0 && bgImg.height > 0) {
+            val scale = maxOf(w / bgImg.width.toFloat(), h / bgImg.height.toFloat())
+            val drawW = (bgImg.width * scale).roundToInt()
+            val drawH = (bgImg.height * scale).roundToInt()
+            val offsetX = ((w - drawW) * 0.5f + shakeX * 0.35f).roundToInt()
+            val offsetY = ((h - drawH) * 0.5f + shakeY * 0.35f).roundToInt()
+            drawImage(
+                image = bgImg,
+                dstOffset = IntOffset(offsetX, offsetY),
+                dstSize = IntSize(drawW, drawH),
+            )
+            // Subtle readability vignette at top & bottom edges
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0x550C0818L), Color.Transparent, Color(0x660C0818L)),
+                    startY = 0f,
+                    endY = h,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(w, h),
+            )
         } else {
-            drawRect(Color(0xFF231B3DL), Offset(0f, horizonY), Size(w, h - horizonY))
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFF141028L), Color(0xFF281F47L)),
+                    startY = 0f,
+                    endY = h,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(w, h),
+            )
         }
-        // Atmospheric horizon mist blend
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF281F47L), Color.Transparent),
-                startY = horizonY,
-                endY = horizonY + h * 0.14f,
-            ),
             topLeft = Offset(0f, horizonY),
             size = Size(w, h * 0.14f),
         )

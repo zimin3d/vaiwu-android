@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -573,6 +574,7 @@ fun PartyBattleScreen(
                         ActionSkillButton(
                             title = stringResource(spec?.basicAttack?.nameRes ?: R.string.party_action_basic),
                             subtitle = stringResource(R.string.party_action_basic),
+                            iconRes = skillIconRes(spec?.basicAttack),
                             enabled = activeHero != null && activeHero.atb >= 1f && snapshot.cutIn == null,
                             accent = Color(Palette.Primary),
                             onClick = {
@@ -588,6 +590,7 @@ fun PartyBattleScreen(
                             } else {
                                 stringResource(R.string.party_cd_ready)
                             },
+                            iconRes = skillIconRes(spec?.skill1),
                             enabled = activeHero != null && activeHero.atb >= 1f && activeHero.skill1Cd <= 0f && snapshot.cutIn == null,
                             accent = spec?.let { Color(elementColorArgb(it.skill1.element)) } ?: Color(Palette.Secondary),
                             onClick = {
@@ -603,6 +606,7 @@ fun PartyBattleScreen(
                             } else {
                                 stringResource(R.string.party_cd_ready)
                             },
+                            iconRes = skillIconRes(spec?.skill2),
                             enabled = activeHero != null && activeHero.atb >= 1f && activeHero.skill2Cd <= 0f && snapshot.cutIn == null,
                             accent = spec?.let { Color(elementColorArgb(it.skill2.element)) } ?: Color(Palette.Secondary),
                             onClick = {
@@ -614,6 +618,7 @@ fun PartyBattleScreen(
                         ActionSkillButton(
                             title = stringResource(spec?.ultimate?.nameRes ?: R.string.party_btn_ult_short),
                             subtitle = "${activeHero?.superGauge?.toInt() ?: 0}%",
+                            iconRes = skillIconRes(spec?.ultimate),
                             enabled = activeHero != null && activeHero.superGauge >= PartyBattleCatalog.SUPER_MAX && snapshot.cutIn == null,
                             accent = VaiwuColors.accent,
                             onClick = {
@@ -779,6 +784,7 @@ private fun HudToggleChip(
 private fun ActionSkillButton(
     title: String,
     subtitle: String,
+    iconRes: Int,
     enabled: Boolean,
     accent: Color,
     onClick: () -> Unit,
@@ -788,7 +794,7 @@ private fun ActionSkillButton(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = accent.copy(alpha = 0.24f),
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -796,22 +802,50 @@ private fun ActionSkillButton(
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
         ),
         border = BorderStroke(1.dp, if (enabled) accent else Color(Palette.OutlineMuted)),
-        modifier = modifier.height(50.dp),
+        modifier = modifier.height(66.dp),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Image(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)),
+            )
             Text(
                 text = title,
-                fontSize = 10.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
-                fontSize = 9.sp,
+                fontSize = 8.sp,
                 color = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
+        }
+    }
+}
+
+private fun skillIconRes(skill: PartySkillDef?): Int {
+    if (skill == null) return R.drawable.party_skill_buff
+    return when (skill.effect) {
+        PartySkillEffect.PartyHeal -> R.drawable.party_skill_heal
+        PartySkillEffect.PartyAtkUp,
+        PartySkillEffect.PartyDefUp,
+        PartySkillEffect.SelfFocus -> R.drawable.party_skill_buff
+        else -> when (skill.element) {
+            Element.Water -> R.drawable.party_skill_ice
+            Element.Wind -> R.drawable.party_skill_wind
+            Element.Fire -> R.drawable.party_skill_fire
+            Element.Light -> R.drawable.party_skill_light
+            Element.Earth -> R.drawable.party_skill_earth
+            Element.Dark -> R.drawable.party_skill_dark
+            Element.None -> R.drawable.party_skill_buff
         }
     }
 }

@@ -26,7 +26,7 @@ enum class PartyStageKind(
         weakness = Element.Water,
         resistance = Element.Earth,
         durationSec = 90f,
-        floorAsset = "survival_floor_ruins_rune.png",
+        floorAsset = "party_bg_ruins.png",
         bossKind = SurvivalEnemyKind.Golem,
     ),
     ForestAmbush(
@@ -34,7 +34,7 @@ enum class PartyStageKind(
         weakness = Element.Fire,
         resistance = Element.Wind,
         durationSec = 90f,
-        floorAsset = "survival_floor_forest_clover.png",
+        floorAsset = "party_bg_forest.png",
         bossKind = SurvivalEnemyKind.AbyssDragon,
     ),
     DragonLair(
@@ -42,7 +42,7 @@ enum class PartyStageKind(
         weakness = Element.Light,
         resistance = Element.Dark,
         durationSec = 90f,
-        floorAsset = "survival_floor_tile.png",
+        floorAsset = "party_bg_dragon.png",
         bossKind = SurvivalEnemyKind.AbyssDragon,
     ),
     ArenaGolem(
@@ -50,7 +50,7 @@ enum class PartyStageKind(
         weakness = Element.Wind,
         resistance = Element.Earth,
         durationSec = 60f,
-        floorAsset = "survival_floor_ruins_moss.png",
+        floorAsset = "party_bg_ruins.png",
         bossKind = SurvivalEnemyKind.Golem,
     ),
     ArenaDragon(
@@ -58,7 +58,7 @@ enum class PartyStageKind(
         weakness = Element.Light,
         resistance = Element.Dark,
         durationSec = 60f,
-        floorAsset = "survival_floor_tile.png",
+        floorAsset = "party_bg_dragon.png",
         bossKind = SurvivalEnemyKind.AbyssDragon,
     ),
 }
