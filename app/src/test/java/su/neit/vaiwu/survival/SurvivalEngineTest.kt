@@ -515,4 +515,17 @@ class SurvivalEngineTest {
         assertFalse("Bridge over river must be walkable", SurvivalCatalog.isImpassableWater(riverXOnBridge, bridgeY, seed))
         assertTrue("River water away from bridge must block walking", SurvivalCatalog.isImpassableWater(riverXMid, midRiverY, seed))
     }
+
+    @Test
+    fun weaponUpgradeCatalogExposesClearPerLevelProgression() {
+        for (kind in SurvivalWeaponKind.entries) {
+            val d1 = SurvivalCatalog.weaponBaseDamage(kind, 1)
+            val d2 = SurvivalCatalog.weaponBaseDamage(kind, 2)
+            assertTrue("Weapon $kind damage must increase from Lv.1 to Lv.2", d2 > d1)
+        }
+        assertEquals(2, SurvivalCatalog.weaponBaseCount(SurvivalWeaponKind.MagicBolt, 3))
+        assertEquals(3, SurvivalCatalog.weaponBaseCount(SurvivalWeaponKind.WindDaggers, 2))
+        assertEquals(14, SurvivalCatalog.weaponRadiusPerLevel(SurvivalWeaponKind.EnergyPulse))
+        assertEquals(14, SurvivalCatalog.weaponRadiusPerLevel(SurvivalWeaponKind.FireAura))
+    }
 }

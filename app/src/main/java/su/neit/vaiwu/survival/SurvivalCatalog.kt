@@ -465,6 +465,26 @@ object SurvivalCatalog {
         }
     }
 
+    /** Base projectile / sphere / strike count for [kind] at [level] (before Multishot passive). */
+    fun weaponBaseCount(kind: SurvivalWeaponKind, level: Int): Int {
+        val lvl = level.coerceIn(1, MAX_UPGRADE_LEVEL)
+        return when (kind) {
+            SurvivalWeaponKind.MagicBolt -> 1 + (lvl - 1) / 2
+            SurvivalWeaponKind.WindDaggers -> 2 + (lvl - 1)
+            SurvivalWeaponKind.LightningStrike -> 1 + (lvl - 1) / 2
+            SurvivalWeaponKind.OrbitalSpheres -> (2 + (lvl - 1) / 2).coerceAtMost(4)
+            else -> 1
+        }
+    }
+
+    /** Radius / range increase per level for AoE / melee weapons (`0` if not radius-based). */
+    fun weaponRadiusPerLevel(kind: SurvivalWeaponKind): Int = when (kind) {
+        SurvivalWeaponKind.EnergyPulse -> 14
+        SurvivalWeaponKind.BladeSlash -> 12
+        SurvivalWeaponKind.FireAura -> 14
+        else -> 0
+    }
+
     /**
      * Deterministic obstacle list for infinite chunk `(chunkX, chunkY)` on [mapKind].
      * Uses biome-specific obstacle pools (trees, arches, braziers, bushes, boulders, etc.)

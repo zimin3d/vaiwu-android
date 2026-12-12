@@ -725,7 +725,7 @@ private fun LevelUpOverlay(
                                     text = when {
                                         isEvo -> stringResource(R.string.survival_upgrade_evolution)
                                         option.isNew -> stringResource(R.string.survival_upgrade_new)
-                                        else -> stringResource(R.string.survival_upgrade_level, option.nextLevel)
+                                        else -> stringResource(R.string.survival_upgrade_level_arrow, option.nextLevel - 1, option.nextLevel)
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
@@ -737,6 +737,21 @@ private fun LevelUpOverlay(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(Palette.TextSecondary),
                             )
+                            val deltaLine = upgradeDeltaText(option)
+                            if (deltaLine.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (isEvo) Color(Palette.Accent).copy(alpha = 0.18f) else Color(Palette.Secondary).copy(alpha = 0.16f),
+                                ) {
+                                    Text(
+                                        text = deltaLine,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isEvo) Color(Palette.Accent) else Color(Palette.Secondary),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
                             if (comboHint != null) {
                                 Text(
                                     text = comboHint,
@@ -1338,4 +1353,60 @@ private fun activeSkillIconRes(skill: HeroActiveSkillKind): Int = when (skill) {
     HeroActiveSkillKind.UniHealLight -> R.drawable.survival_skill_uni
     HeroActiveSkillKind.KolobokEarthTremor -> R.drawable.survival_skill_kolobok
     HeroActiveSkillKind.VesperShadowStep -> R.drawable.survival_skill_vesper
+}
+
+@Composable
+private fun upgradeDeltaText(option: SurvivalUpgradeOption): String = when (option) {
+    is SurvivalUpgradeOption.Evolution -> stringResource(R.string.survival_delta_evo)
+    is SurvivalUpgradeOption.Weapon -> {
+        val nextLvl = option.nextLevel.coerceIn(1, SurvivalCatalog.MAX_UPGRADE_LEVEL)
+        val parts = mutableListOf<String>()
+        if (option.isNew || nextLvl <= 1) {
+            val dmg = SurvivalCatalog.weaponBaseDamage(option.kind, 1).toInt()
+            parts.add(stringResource(R.string.survival_delta_dmg_new, dmg))
+            val cd = SurvivalCatalog.weaponBaseCooldown(option.kind, 1)
+            if (cd > 0f) {
+                parts.add(stringResource(R.string.survival_delta_cd_new, "%.2f".format(cd)))
+            }
+        } else {
+            val prevLvl = (nextLvl - 1).coerceAtLeast(1)
+            val prevDmg = SurvivalCatalog.weaponBaseDamage(option.kind, prevLvl).toInt()
+            val nextDmg = SurvivalCatalog.weaponBaseDamage(option.kind, nextLvl).toInt()
+            parts.add(stringResource(R.string.survival_delta_dmg, prevDmg, nextDmg))
+
+            val prevCd = SurvivalCatalog.weaponBaseCooldown(option.kind, prevLvl)
+            val nextCd = SurvivalCatalog.weaponBaseCooldown(option.kind, nextLvl)
+            if (prevCd > 0f && nextCd < prevCd) {
+                parts.add(stringResource(R.string.survival_delta_cd, "%.2f".format(prevCd), "%.2f".format(nextCd)))
+            }
+
+            val prevCnt = SurvivalCatalog.weaponBaseCount(option.kind, prevLvl)
+            val nextCnt = SurvivalCatalog.weaponBaseCount(option.kind, nextLvl)
+            if (nextCnt > prevCnt) {
+                parts.add(stringResource(R.string.survival_delta_count, prevCnt, nextCnt))
+            }
+
+            val radInc = SurvivalCatalog.weaponRadiusPerLevel(option.kind)
+            if (radInc > 0) {
+                parts.add(stringResource(R.string.survival_delta_radius, radInc))
+            }
+
+            if (option.kind == SurvivalWeaponKind.OrbitalSpheres) {
+                parts.add(stringResource(R.string.survival_delta_orbit_speed))
+            }
+        }
+        parts.joinToString(" · ")
+    }
+    is SurvivalUpgradeOption.Passive -> {
+        val nextLvl = option.nextLevel.coerceIn(1, SurvivalCatalog.MAX_UPGRADE_LEVEL)
+        val prevLvl = if (option.isNew) 0 else (nextLvl - 1).coerceAtLeast(0)
+        when (option.kind) {
+            SurvivalPassiveKind.SwiftBoots -> stringResource(R.string.survival_delta_p_boots, prevLvl * 12, nextLvl * 12)
+            SurvivalPassiveKind.SoulMagnet -> stringResource(R.string.survival_delta_p_magnet, prevLvl * 35, nextLvl * 35)
+            SurvivalPassiveKind.Haste -> stringResource(R.string.survival_delta_p_haste, prevLvl * 10, nextLvl * 10)
+            SurvivalPassiveKind.VitalHeart -> stringResource(R.string.survival_delta_p_heart, prevLvl, nextLvl)
+            SurvivalPassiveKind.ElementalPower -> stringResource(R.string.survival_delta_p_power, prevLvl * 18, nextLvl * 18)
+            SurvivalPassiveKind.Multishot -> stringResource(R.string.survival_delta_p_multishot, prevLvl, nextLvl)
+        }
+    }
 }
