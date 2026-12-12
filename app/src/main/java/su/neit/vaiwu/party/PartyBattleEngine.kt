@@ -374,7 +374,7 @@ class PartyBattleEngine(
             PartySkillEffect.SelfFocus -> {
                 hero.atkBuffSec = max(hero.atkBuffSec, 14f)
                 hero.hasteBuffSec = max(hero.hasteBuffSec, 10f)
-                addFloatText("ФОКУС!", isHeroSide = true, slotIndex = hero.slotIndex, colorArgb = 0xFFFF8A3DL)
+                addFloatText("FOCUS!", isHeroSide = true, slotIndex = hero.slotIndex, colorArgb = 0xFFFF8A3DL)
                 frameSounds.add(PartySoundEvent.Buff)
             }
             PartySkillEffect.EnemyDefDown -> {
@@ -388,7 +388,7 @@ class PartyBattleEngine(
                 val targets = if (skill.effect == PartySkillEffect.AoeAttack) enemies.filter { it.hp > 0 } else listOfNotNull(resolvePrimaryTarget())
                 for (t in targets) {
                     t.slowSec = max(t.slowSec, 10f)
-                    addFloatText("ЗАМЕДЛ.", isHeroSide = false, slotIndex = t.slotIndex, colorArgb = 0xFF63B8FFL)
+                    addFloatText("SLOW", isHeroSide = false, slotIndex = t.slotIndex, colorArgb = 0xFF63B8FFL)
                 }
             }
         }
@@ -461,7 +461,7 @@ class PartyBattleEngine(
     private fun trySubstituteReserve(slotIndex: Int) {
         val nextCharId = reserveQueue.removeFirstOrNull() ?: return
         frontline[slotIndex] = createHeroState(slotIndex = slotIndex, characterId = nextCharId, initialAtb = 0.35f)
-        addFloatText("ЗАМЕНА!", isHeroSide = true, slotIndex = slotIndex, colorArgb = 0xFFA6E3FFL, isBig = true)
+        addFloatText("SUB IN!", isHeroSide = true, slotIndex = slotIndex, colorArgb = 0xFFA6E3FFL, isBig = true)
         frameSounds.add(PartySoundEvent.HeroSubIn)
     }
 
@@ -652,7 +652,7 @@ class PartyBattleEngine(
             PartyCutInView(
                 characterId = it.characterId,
                 slug = it.slug,
-                skillNameRu = it.skill.nameRu,
+                skillNameRes = it.skill.nameRes,
                 element = it.skill.element,
                 progress = (it.elapsed / it.duration).coerceIn(0f, 1f),
             )

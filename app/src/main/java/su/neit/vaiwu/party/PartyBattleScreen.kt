@@ -178,7 +178,7 @@ fun PartyBattleLobbyScreen(
                             border = BorderStroke(1.dp, Color(elementColorArgb(stage.weakness))),
                         ) {
                             Text(
-                                text = stringResource(R.string.party_weak_badge, elementNameRu(stage.weakness)),
+                                text = stringResource(R.string.party_weak_badge, stringResource(elementNameRes(stage.weakness))),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(elementColorArgb(stage.weakness)),
                                 fontWeight = FontWeight.Bold,
@@ -222,7 +222,11 @@ fun PartyBattleLobbyScreen(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            text = if (isReserve) "Рез.${slot - 2}" else "Осн.${slot + 1}",
+                            text = if (isReserve) {
+                                stringResource(R.string.party_slot_reserve, slot - 2)
+                            } else {
+                                stringResource(R.string.party_slot_front, slot + 1)
+                            },
                             fontSize = 9.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -287,7 +291,7 @@ fun PartyBattleLobbyScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = spec.roleLabelRu,
+                                    text = stringResource(spec.roleLabelRes),
                                     fontSize = 9.sp,
                                     color = elemColor,
                                     maxLines = 1,
@@ -377,7 +381,7 @@ fun PartyBattleScreen(
                             text = stringResource(
                                 R.string.party_hud_timer_weak,
                                 "%d:%02d".format(secs / 60, secs % 60),
-                                elementNameRu(snapshot.stage.weakness),
+                                stringResource(elementNameRes(snapshot.stage.weakness)),
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -514,7 +518,7 @@ fun PartyBattleScreen(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         ActionSkillButton(
-                            title = spec?.basicAttack?.nameRu ?: stringResource(R.string.party_action_basic),
+                            title = stringResource(spec?.basicAttack?.nameRes ?: R.string.party_action_basic),
                             subtitle = stringResource(R.string.party_action_basic),
                             enabled = activeHero != null && activeHero.atb >= 1f && snapshot.cutIn == null,
                             accent = Color(Palette.Primary),
@@ -525,8 +529,12 @@ fun PartyBattleScreen(
                             modifier = Modifier.weight(1f),
                         )
                         ActionSkillButton(
-                            title = spec?.skill1?.nameRu ?: "Навык 1",
-                            subtitle = if (activeHero != null && activeHero.skill1Cd > 0f) "${ceil(activeHero.skill1Cd).toInt()}с" else "КД OK",
+                            title = stringResource(spec?.skill1?.nameRes ?: R.string.party_action_skill1),
+                            subtitle = if (activeHero != null && activeHero.skill1Cd > 0f) {
+                                stringResource(R.string.party_cd_sec, ceil(activeHero.skill1Cd).toInt())
+                            } else {
+                                stringResource(R.string.party_cd_ready)
+                            },
                             enabled = activeHero != null && activeHero.atb >= 1f && activeHero.skill1Cd <= 0f && snapshot.cutIn == null,
                             accent = spec?.let { Color(elementColorArgb(it.skill1.element)) } ?: Color(Palette.Secondary),
                             onClick = {
@@ -536,8 +544,12 @@ fun PartyBattleScreen(
                             modifier = Modifier.weight(1f),
                         )
                         ActionSkillButton(
-                            title = spec?.skill2?.nameRu ?: "Навык 2",
-                            subtitle = if (activeHero != null && activeHero.skill2Cd > 0f) "${ceil(activeHero.skill2Cd).toInt()}с" else "КД OK",
+                            title = stringResource(spec?.skill2?.nameRes ?: R.string.party_action_skill2),
+                            subtitle = if (activeHero != null && activeHero.skill2Cd > 0f) {
+                                stringResource(R.string.party_cd_sec, ceil(activeHero.skill2Cd).toInt())
+                            } else {
+                                stringResource(R.string.party_cd_ready)
+                            },
                             enabled = activeHero != null && activeHero.atb >= 1f && activeHero.skill2Cd <= 0f && snapshot.cutIn == null,
                             accent = spec?.let { Color(elementColorArgb(it.skill2.element)) } ?: Color(Palette.Secondary),
                             onClick = {
@@ -547,7 +559,7 @@ fun PartyBattleScreen(
                             modifier = Modifier.weight(1f),
                         )
                         ActionSkillButton(
-                            title = spec?.ultimate?.nameRu ?: "УЛЬТА",
+                            title = stringResource(spec?.ultimate?.nameRes ?: R.string.party_btn_ult_short),
                             subtitle = "${activeHero?.superGauge?.toInt() ?: 0}%",
                             enabled = activeHero != null && activeHero.superGauge >= PartyBattleCatalog.SUPER_MAX && snapshot.cutIn == null,
                             accent = VaiwuColors.accent,
@@ -767,12 +779,12 @@ private fun stageDescRes(stage: PartyStageKind): Int = when (stage) {
     PartyStageKind.ArenaDragon -> R.string.party_arena_dragon_desc
 }
 
-private fun elementNameRu(element: Element): String = when (element) {
-    Element.Fire -> "Огонь"
-    Element.Water -> "Вода"
-    Element.Wind -> "Ветер"
-    Element.Earth -> "Земля"
-    Element.Light -> "Свет"
-    Element.Dark -> "Тьма"
-    Element.None -> "Нет"
+private fun elementNameRes(element: Element): Int = when (element) {
+    Element.Fire -> R.string.party_elem_fire
+    Element.Water -> R.string.party_elem_water
+    Element.Wind -> R.string.party_elem_wind
+    Element.Earth -> R.string.party_elem_earth
+    Element.Light -> R.string.party_elem_light
+    Element.Dark -> R.string.party_elem_dark
+    Element.None -> R.string.party_elem_none
 }

@@ -85,7 +85,7 @@ enum class PartySkillEffect {
 
 /** Static definition of one skill or ultimate. */
 data class PartySkillDef(
-    val nameRu: String,
+    val nameRes: Int,
     val element: Element,
     val powerMultiplier: Float,
     val cooldownSec: Float,
@@ -99,7 +99,7 @@ data class PartyHeroSpec(
     val characterId: Int,
     val slug: String,
     val element: Element,
-    val roleLabelRu: String,
+    val roleLabelRes: Int,
     val baseHp: Int,
     val baseAtk: Int,
     val baseDef: Int,
@@ -182,7 +182,7 @@ data class PartyFloatText(
 data class PartyCutInView(
     val characterId: Int,
     val slug: String,
-    val skillNameRu: String,
+    val skillNameRes: Int,
     val element: Element,
     val progress: Float,
 )

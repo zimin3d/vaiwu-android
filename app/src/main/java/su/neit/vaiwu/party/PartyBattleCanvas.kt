@@ -333,11 +333,12 @@ fun PartyBattleCanvas(
                     dstSize = IntSize(pw, ph),
                 )
             }
+            val cutInLabel = context.getString(cutIn.skillNameRes)
             textPaint.textSize = (bandH * 0.28f).coerceIn(30f, 56f)
             textPaint.color = android.graphics.Color.BLACK
-            drawContext.canvas.nativeCanvas.drawText(cutIn.skillNameRu, w * 0.58f + slide + 3f, bandTop + bandH * 0.58f + 3f, textPaint)
+            drawContext.canvas.nativeCanvas.drawText(cutInLabel, w * 0.58f + slide + 3f, bandTop + bandH * 0.58f + 3f, textPaint)
             textPaint.color = android.graphics.Color.WHITE
-            drawContext.canvas.nativeCanvas.drawText(cutIn.skillNameRu, w * 0.58f + slide, bandTop + bandH * 0.58f, textPaint)
+            drawContext.canvas.nativeCanvas.drawText(cutInLabel, w * 0.58f + slide, bandTop + bandH * 0.58f, textPaint)
         }
     }
 }

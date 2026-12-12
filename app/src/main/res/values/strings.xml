@@ -943,4 +943,67 @@
     <string name="party_arena_golem_desc">60 сек · Бесконечный запас HP. Нанеси максимум урона для ранга SS! Уязвимость к Ветру.</string>
     <string name="party_arena_dragon_title">Арена: Дракон Бездны</string>
     <string name="party_arena_dragon_desc">60 сек · Испытание на максимальный ДПС против Дракона. Уязвимость к Свету.</string>
+
+    <string name="party_slot_front">Осн.%1$d</string>
+    <string name="party_slot_reserve">Рез.%1$d</string>
+    <string name="party_action_skill1">Навык 1</string>
+    <string name="party_action_skill2">Навык 2</string>
+    <string name="party_cd_sec">%1$dс</string>
+    <string name="party_cd_ready">КД OK</string>
+
+    <string name="party_elem_fire">Огонь</string>
+    <string name="party_elem_water">Вода</string>
+    <string name="party_elem_wind">Ветер</string>
+    <string name="party_elem_earth">Земля</string>
+    <string name="party_elem_light">Свет</string>
+    <string name="party_elem_dark">Тьма</string>
+    <string name="party_elem_none">Нет</string>
+
+    <string name="party_role_aoi">Маг льда</string>
+    <string name="party_skill_aoi_basic">Ледяная стрела</string>
+    <string name="party_skill_aoi_s1">Осколки стужи</string>
+    <string name="party_skill_aoi_s2">Ледяной барьер</string>
+    <string name="party_skill_aoi_ult">Ледяной поток</string>
+
+    <string name="party_role_hina">Вихрь</string>
+    <string name="party_skill_hina_basic">Порыв клинка</string>
+    <string name="party_skill_hina_s1">Шквальный разрез</string>
+    <string name="party_skill_hina_s2">Попутный ветер</string>
+    <string name="party_skill_hina_ult">Танец бури</string>
+
+    <string name="party_role_rin">Взрыв-маг</string>
+    <string name="party_skill_rin_basic">Огненная искра</string>
+    <string name="party_skill_rin_s1">Багровая вспышка</string>
+    <string name="party_skill_rin_s2">Концентрация огня</string>
+    <string name="party_skill_rin_ult">ЭКСПЛОУЖЕН!</string>
+
+    <string name="party_role_yuki">Целитель</string>
+    <string name="party_skill_yuki_basic">Снежный луч</string>
+    <string name="party_skill_yuki_s1">Морозный отток</string>
+    <string name="party_skill_yuki_s2">Зимнее благословение</string>
+    <string name="party_skill_yuki_ult">Сияние Авроры</string>
+
+    <string name="party_role_akane">Ассасин</string>
+    <string name="party_skill_akane_basic">Быстрый выпад</string>
+    <string name="party_skill_akane_s1">Пробитие брони</string>
+    <string name="party_skill_akane_s2">Дымовая завеса</string>
+    <string name="party_skill_akane_ult">Пылающий мираж</string>
+
+    <string name="party_role_unicorn">Свет-саппорт</string>
+    <string name="party_skill_unicorn_basic">Звёздный луч</string>
+    <string name="party_skill_unicorn_s1">Сияющая вспышка</string>
+    <string name="party_skill_unicorn_s2">Свет исцеления</string>
+    <string name="party_skill_unicorn_ult">Небесная благодать</string>
+
+    <string name="party_role_kolobok">Танк</string>
+    <string name="party_skill_kolobok_basic">Хрустящий таран</string>
+    <string name="party_skill_kolobok_s1">Катящийся удар</string>
+    <string name="party_skill_kolobok_s2">Корочка-щит</string>
+    <string name="party_skill_kolobok_ult">Землетрясение</string>
+
+    <string name="party_role_vesper">Маг тьмы</string>
+    <string name="party_skill_vesper_basic">Стрела пустоты</string>
+    <string name="party_skill_vesper_s1">Разлом тени</string>
+    <string name="party_skill_vesper_s2">Пакт затмения</string>
+    <string name="party_skill_vesper_ult">Катаклизм Бездны</string>
 </resources>
