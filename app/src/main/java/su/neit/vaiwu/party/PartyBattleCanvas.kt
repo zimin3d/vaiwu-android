@@ -159,9 +159,6 @@ fun PartyBattleCanvas(
                 size = Size(w, h),
             )
         }
-            topLeft = Offset(0f, horizonY),
-            size = Size(w, h * 0.14f),
-        )
 
         // 2. Enemies on the left side
         val unitH = (minOf(w, h) * 0.26f).coerceIn(72f, 148f)
