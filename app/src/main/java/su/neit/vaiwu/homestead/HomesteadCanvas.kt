@@ -382,160 +382,67 @@ private fun DrawScope.drawHouseInterior(
         cornerRadius = CornerRadius(14f),
     )
 
-    // 1. Back wall textured with painted wall tile (falls back to gradient while decoding)
-    val wallImg = bitmaps[snapshot.wallStyle.assetFile]?.asImageBitmap()
-    if (wallImg != null) {
-        val wallColW = (tilePx * 2f).roundToInt() + 1
-        val wallColH = wallH.roundToInt() + 1
-        var wx = 0
-        while (wx < snapshot.gridWidth) {
-            val px = ox + wx * tilePx
-            val drawW = minOf(wallColW, (ox + mapW - px).roundToInt().coerceAtLeast(1))
-            drawImage(
-                image = wallImg,
-                dstOffset = IntOffset(px.roundToInt(), oy.roundToInt()),
-                dstSize = IntSize(drawW, wallColH),
-            )
-            wx += 2
+    // 1. Full 2.5D anime diorama room backdrop (arched wooden door on left, window center, flat wooden floor)
+    val dioramaRoomImg = bitmaps[HomesteadCatalog.dioramaRoomAsset(snapshot.wallStyle)]?.asImageBitmap()
+    if (dioramaRoomImg != null) {
+        // Align the backdrop's baseboard (~44% from top) with oy + wallH (tileY = 2)
+        val floorH = (snapshot.gridHeight - snapshot.wallRows) * tilePx
+        val totalImgH = (floorH / 0.56f).roundToInt().coerceAtLeast(mapH.roundToInt())
+        val imgTop = (oy + wallH - totalImgH * 0.44f).roundToInt()
+        drawImage(
+            image = dioramaRoomImg,
+            dstOffset = IntOffset(ox.roundToInt(), imgTop),
+            dstSize = IntSize(mapW.roundToInt(), totalImgH),
+        )
+        // Optional subtle floor tint when player switches floor style
+        val floorTint = when (snapshot.floorStyle) {
+            FloorStyle.WarmWood -> Color.Transparent
+            FloorStyle.DarkParquet -> Color(0xFF2B1B14L).copy(alpha = 0.28f)
+            FloorStyle.CozyCarpet -> Color(0xFF47366AL).copy(alpha = 0.26f)
+            FloorStyle.StoneTiles -> Color(0xFF4C5366L).copy(alpha = 0.26f)
+        }
+        if (floorTint.alpha > 0f) {
+            drawRect(floorTint, Offset(ox, oy + wallH), Size(mapW, floorH))
+        }
+        // Soft time-of-day atmospheric tint
+        val timeTint = when (hour) {
+            in 17..20 -> Color(0xFFE08AA8L).copy(alpha = 0.12f)
+            in 21..23, in 0..5 -> Color(0xFF141B3CL).copy(alpha = 0.30f)
+            else -> Color.Transparent
+        }
+        if (timeTint.alpha > 0f) {
+            drawRect(timeTint, Offset(ox, imgTop.toFloat()), Size(mapW, totalImgH.toFloat()))
         }
     } else {
         drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color(snapshot.wallStyle.wallColor),
-                    Color(snapshot.wallStyle.wainscotColor),
-                ),
-                startY = oy,
-                endY = oy + wallH,
-            ),
+            color = Color(snapshot.wallStyle.wallColor),
             topLeft = Offset(ox, oy),
             size = Size(mapW, wallH),
         )
         drawRect(
-            color = Color(snapshot.wallStyle.trimColor),
-            topLeft = Offset(ox, oy + wallH * 0.60f),
-            size = Size(mapW, 3.5f),
-        )
-        drawRect(
-            color = Color(snapshot.wallStyle.trimColor),
-            topLeft = Offset(ox, oy + wallH - 5f),
-            size = Size(mapW, 5f),
+            color = Color(snapshot.floorStyle.fallbackColor),
+            topLeft = Offset(ox, oy + wallH),
+            size = Size(mapW, mapH - wallH),
         )
     }
 
-    // Cozy painted cottage window with live time-of-day sky behind transparent panes
-    val skyColor = when (hour) {
-        in 6..10 -> Color(0xFFFFC58FL)
-        in 11..16 -> Color(0xFF9AD8FFL)
-        in 17..20 -> Color(0xFFE08AA8L)
-        else -> Color(0xFF1F2B58L)
-    }
-    val winSize = (wallH * 0.86f).roundToInt().coerceAtLeast(32)
-    val winX = ox + (mapW - winSize) * 0.5f
-    val winY = oy + wallH * 0.08f
-    val windowImg = bitmaps[HomesteadCatalog.HOUSE_WINDOW_ASSET]?.asImageBitmap()
-    if (windowImg != null) {
-        drawRoundRect(
-            color = skyColor,
-            topLeft = Offset(winX + winSize * 0.14f, winY + winSize * 0.14f),
-            size = Size(winSize * 0.72f, winSize * 0.72f),
-            cornerRadius = CornerRadius(6f),
-        )
-        drawImage(
-            image = windowImg,
-            dstOffset = IntOffset(winX.roundToInt(), winY.roundToInt()),
-            dstSize = IntSize(winSize, winSize),
-        )
-    } else {
-        val winW = tilePx * 2.1f
-        val winH = wallH * 0.62f
-        val fx = ox + (mapW - winW) * 0.5f
-        val fy = oy + wallH * 0.14f
-        drawRoundRect(Color(0xFF5A3F32L), Offset(fx - 5f, fy - 5f), Size(winW + 10f, winH + 10f), CornerRadius(8f))
-        drawRoundRect(skyColor, Offset(fx, fy), Size(winW, winH), CornerRadius(4f))
-    }
-
-    // 2. Floor tiles
-    val floorImg = bitmaps[snapshot.floorStyle.assetFile]?.asImageBitmap()
-    val tileIntSize = IntSize(tilePx.roundToInt() + 1, tilePx.roundToInt() + 1)
-    for (ty in snapshot.wallRows until snapshot.gridHeight) {
-        val py = oy + ty * tilePx
-        for (tx in 0 until snapshot.gridWidth) {
-            val px = ox + tx * tilePx
-            if (floorImg != null) {
-                drawImage(
-                    image = floorImg,
-                    dstOffset = IntOffset(px.roundToInt(), py.roundToInt()),
-                    dstSize = tileIntSize,
-                )
-            } else {
-                val shade = if (((tx + ty) and 1) == 0) 1f else 0.92f
-                drawRect(
-                    color = Color(snapshot.floorStyle.fallbackColor).copy(alpha = shade),
-                    topLeft = Offset(px, py),
-                    size = Size(tilePx + 1f, tilePx + 1f),
-                )
-            }
-        }
-    }
-
-    // Soft window sunlight/moonlight beam onto floor
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(skyColor.copy(alpha = 0.14f), Color.Transparent),
-            startY = oy + wallH,
-            endY = oy + wallH + tilePx * 2.2f,
-        ),
-        topLeft = Offset(winX - tilePx * 0.10f, oy + wallH),
-        size = Size(winSize + tilePx * 0.20f, tilePx * 2.2f),
-    )
-
-    // Subtle wall-to-floor ambient shadow
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(Color.Black.copy(alpha = 0.24f), Color.Transparent),
-            startY = oy + wallH,
-            endY = oy + wallH + tilePx * 0.35f,
-        ),
-        topLeft = Offset(ox, oy + wallH),
-        size = Size(mapW, tilePx * 0.35f),
-    )
-
-    // Room outer wooden frame
-    drawRoundRect(
-        color = Color(snapshot.wallStyle.trimColor),
-        topLeft = Offset(ox, oy),
-        size = Size(mapW, mapH),
-        cornerRadius = CornerRadius(8f),
-        style = Stroke(width = 4f),
-    )
-
-    // 3. Painted wooden doorway threshold & welcome mat at bottom center
     val doorX = ox + snapshot.doorTileX * tilePx
     val doorY = oy + snapshot.doorTileY * tilePx
-    val doorImg = bitmaps[HomesteadCatalog.HOUSE_DOOR_ASSET]?.asImageBitmap()
-    if (doorImg != null) {
-        val doorSize = (tilePx * 1.85f).roundToInt()
-        drawImage(
-            image = doorImg,
-            dstOffset = IntOffset((doorX + tilePx - doorSize * 0.5f).roundToInt(), (doorY + tilePx - doorSize - 2f).roundToInt()),
-            dstSize = IntSize(doorSize, doorSize),
-        )
-    } else {
-        drawRoundRect(
-            color = Color(0xFF7B5038L),
-            topLeft = Offset(doorX + tilePx * 0.12f, doorY + tilePx * 0.38f),
-            size = Size(tilePx * 1.76f, tilePx * 0.56f),
-            cornerRadius = CornerRadius(8f),
-        )
-        drawRoundRect(
-            color = Color(Palette.Accent).copy(alpha = 0.80f),
-            topLeft = Offset(doorX + tilePx * 0.12f, doorY + tilePx * 0.38f),
-            size = Size(tilePx * 1.76f, tilePx * 0.56f),
-            cornerRadius = CornerRadius(8f),
-            style = Stroke(width = 2.5f),
-        )
-    }
+
+    // Subtle welcome-mat exit zone indicator at bottom center (no ugly ellipse)
+    drawRoundRect(
+        color = Color(0xFF6B4632L).copy(alpha = 0.72f),
+        topLeft = Offset(doorX + tilePx * 0.18f, doorY + tilePx * 0.48f),
+        size = Size(tilePx * 1.64f, tilePx * 0.42f),
+        cornerRadius = CornerRadius(6f),
+    )
+    drawRoundRect(
+        color = Color(Palette.Accent).copy(alpha = 0.75f),
+        topLeft = Offset(doorX + tilePx * 0.18f, doorY + tilePx * 0.48f),
+        size = Size(tilePx * 1.64f, tilePx * 0.42f),
+        cornerRadius = CornerRadius(6f),
+        style = Stroke(width = 2f),
+    )
 
     // 4. Edit-mode grid overlay
     if (editMode) {
@@ -667,43 +574,44 @@ private fun DrawScope.drawYardExterior(
     val oy = layout.originY
     val mapW = snapshot.gridWidth * tilePx
     val mapH = snapshot.gridHeight * tilePx
-    val grassImg = bitmaps[HomesteadCatalog.YARD_GRASS_ASSET]?.asImageBitmap()
-    val tileIntSize = IntSize(tilePx.roundToInt() + 1, tilePx.roundToInt() + 1)
-
-    // 1. Unified seamless sunlit meadow grass across the entire yard (zero square patch seams)
-    for (ty in 0 until snapshot.gridHeight) {
-        val py = oy + ty * tilePx
-        for (tx in 0 until snapshot.gridWidth) {
-            val px = ox + tx * tilePx
-            if (grassImg != null) {
-                drawImage(grassImg, dstOffset = IntOffset(px.roundToInt(), py.roundToInt()), dstSize = tileIntSize)
-            } else {
-                drawRect(
-                    color = Color(0xFF4E7C48L),
-                    topLeft = Offset(px, py),
-                    size = Size(tilePx + 1f, tilePx + 1f),
-                )
+    val dioramaYardImg = bitmaps[HomesteadCatalog.DIORAMA_YARD_ASSET]?.asImageBitmap()
+    if (dioramaYardImg != null) {
+        // 1. Full 2.5D anime cottage & garden yard diorama backdrop
+        drawImage(
+            image = dioramaYardImg,
+            dstOffset = IntOffset(ox.roundToInt(), oy.roundToInt()),
+            dstSize = IntSize(mapW.roundToInt(), mapH.roundToInt()),
+        )
+        // Draw heroine grounded on the meadow / cobblestone path
+        drawHeroine(layout, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
+    } else {
+        val grassImg = bitmaps[HomesteadCatalog.YARD_GRASS_ASSET]?.asImageBitmap()
+        val tileIntSize = IntSize(tilePx.roundToInt() + 1, tilePx.roundToInt() + 1)
+        for (ty in 0 until snapshot.gridHeight) {
+            val py = oy + ty * tilePx
+            for (tx in 0 until snapshot.gridWidth) {
+                val px = ox + tx * tilePx
+                if (grassImg != null) {
+                    drawImage(grassImg, dstOffset = IntOffset(px.roundToInt(), py.roundToInt()), dstSize = tileIntSize)
+                } else {
+                    drawRect(
+                        color = Color(0xFF4E7C48L),
+                        topLeft = Offset(px, py),
+                        size = Size(tilePx + 1f, tilePx + 1f),
+                    )
+                }
             }
         }
+        drawYardWildflowers(layout, snapshot.gridWidth, snapshot.gridHeight)
+        drawYardCobblestonePath(layout)
+        drawYardWoodenFence(ox, oy, mapW, mapH, tilePx, snapshot.gridWidth, snapshot.gridHeight)
+        val heroSortY = snapshot.playerY
+        val behind = snapshot.yardProps.filter { (it.tileY + it.heightTiles) <= heroSortY }.sortedBy { it.tileY + it.heightTiles }
+        val front = snapshot.yardProps.filter { (it.tileY + it.heightTiles) > heroSortY }.sortedBy { it.tileY + it.heightTiles }
+        for (prop in behind) drawYardProp(layout, prop, bitmaps[prop.assetFile])
+        drawHeroine(layout, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
+        for (prop in front) drawYardProp(layout, prop, bitmaps[prop.assetFile])
     }
-
-    // 2. Soft organic meadow grass tufts & delicate wildflowers (outside walkway & cottage footprint)
-    drawYardWildflowers(layout, snapshot.gridWidth, snapshot.gridHeight)
-
-    // 3. Cozy rounded warm cobblestone garden walkway from cottage steps to front gate + mailbox spur
-    drawYardCobblestonePath(layout)
-
-    // 4. Wooden cottage garden fence around the perimeter with open front gate at tx = 6..7
-    drawYardWoodenFence(ox, oy, mapW, mapH, tilePx, snapshot.gridWidth, snapshot.gridHeight)
-
-    // 5. Y-sorted yard props + heroine
-    val heroSortY = snapshot.playerY
-    val behind = snapshot.yardProps.filter { (it.tileY + it.heightTiles) <= heroSortY }.sortedBy { it.tileY + it.heightTiles }
-    val front = snapshot.yardProps.filter { (it.tileY + it.heightTiles) > heroSortY }.sortedBy { it.tileY + it.heightTiles }
-
-    for (prop in behind) drawYardProp(layout, prop, bitmaps[prop.assetFile])
-    drawHeroine(layout, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
-    for (prop in front) drawYardProp(layout, prop, bitmaps[prop.assetFile])
 
     // 6. Subtle time-of-day atmosphere + warm lantern glow at sunset/night
     val isEveningOrNight = hour >= 17 || hour <= 6
