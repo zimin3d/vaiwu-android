@@ -29,8 +29,8 @@ class HomesteadEngine(
     private var nextInstanceId: Int = (initialState.placed.maxOfOrNull { it.instanceId } ?: 0) + 1
 
     // Player position in continuous tile coordinates (center of tile (x,y) is (x + 0.5, y + 0.5))
-    private var playerX: Float = if (initialZone == HomesteadZone.HouseInterior) 5.0f else 6.5f
-    private var playerY: Float = if (initialZone == HomesteadZone.HouseInterior) 6.2f else 5.5f
+    private var playerX: Float = if (initialZone == HomesteadZone.HouseInterior) 5.0f else 2.5f
+    private var playerY: Float = if (initialZone == HomesteadZone.HouseInterior) 6.2f else 6.8f
     private var facingLeft: Boolean = false
     private var isMoving: Boolean = false
     private var walkCycleSec: Float = 0f
@@ -57,7 +57,7 @@ class HomesteadEngine(
         zone = zone,
         gridWidth = gridWidth(),
         gridHeight = gridHeight(),
-        wallRows = if (zone == HomesteadZone.HouseInterior) HomesteadCatalog.HOUSE_WALL_ROWS else 0,
+        wallRows = if (zone == HomesteadZone.HouseInterior) HomesteadCatalog.HOUSE_WALL_ROWS else HomesteadCatalog.YARD_HORIZON_ROWS,
         doorTileX = doorTileX(),
         doorTileY = doorTileY(),
         playerX = playerX,
@@ -345,8 +345,8 @@ class HomesteadEngine(
             playerX = HomesteadCatalog.YARD_DOOR_X + 0.5f
             playerY = HomesteadCatalog.YARD_DOOR_Y + 1.4f
         } else {
-            playerX = HomesteadCatalog.HOUSE_DOOR_X + 0.5f
-            playerY = HomesteadCatalog.HOUSE_DOOR_Y - 0.6f
+            playerX = HomesteadCatalog.HOUSE_DOOR_X + 2.2f
+            playerY = HomesteadCatalog.HOUSE_DOOR_Y + 0.5f
         }
         isMoving = false
         doorCooldownSec = 0.75f
@@ -385,7 +385,11 @@ class HomesteadEngine(
 
     private fun canStandAt(x: Float, y: Float): Boolean {
         val r = 0.28f
-        val minY = if (zone == HomesteadZone.HouseInterior) HomesteadCatalog.HOUSE_WALL_ROWS.toFloat() else 0f
+        val minY = if (zone == HomesteadZone.HouseInterior) {
+            HomesteadCatalog.HOUSE_WALL_ROWS.toFloat()
+        } else {
+            HomesteadCatalog.YARD_HORIZON_ROWS.toFloat()
+        }
         if (x - r < 0f || x + r >= gridWidth().toFloat()) return false
         if (y - r < minY || y + r >= gridHeight().toFloat()) return false
         val corners = arrayOf(
@@ -411,6 +415,8 @@ class HomesteadEngine(
             }
             return true
         } else {
+            // Rows above YARD_HORIZON_ROWS are sky, cottage facade, trees, and fence — never walkable!
+            if (ty < HomesteadCatalog.YARD_HORIZON_ROWS) return false
             for (prop in HomesteadCatalog.yardProps) {
                 if (!prop.solid) continue
                 if (tx in prop.tileX until (prop.tileX + prop.widthTiles) &&
@@ -428,7 +434,15 @@ class HomesteadEngine(
             return if (zone == HomesteadZone.HouseInterior) FurnitureAction.DoorToYard else FurnitureAction.DoorToHouse
         }
         if (zone == HomesteadZone.HouseInterior) {
+            // Tapping anywhere on the left-wall arched wooden door triggers exiting to the yard
+            if (tx == HomesteadCatalog.HOUSE_DOOR_X && ty in 1..HomesteadCatalog.HOUSE_DOOR_Y) {
+                return FurnitureAction.DoorToYard
+            }
             return furnitureAtTile(tx, ty)?.kind?.action ?: FurnitureAction.None
+        }
+        // Tapping on the cottage door facade on the left of the yard triggers entering the house
+        if (tx in 0..2 && ty in 2..HomesteadCatalog.YARD_DOOR_Y) {
+            return FurnitureAction.DoorToHouse
         }
         val prop = HomesteadCatalog.yardProps.firstOrNull {
             tx in it.tileX until (it.tileX + it.widthTiles) &&

@@ -10,14 +10,18 @@ object HomesteadCatalog {
     const val HOUSE_WIDTH = 10
     const val HOUSE_HEIGHT = 8
     const val HOUSE_WALL_ROWS = 2
-    const val HOUSE_DOOR_X = 4
-    const val HOUSE_DOOR_Y = 7
+    // Left-wall arched wooden door threshold
+    const val HOUSE_DOOR_X = 0
+    const val HOUSE_DOOR_Y = 4
 
     // Exterior yard dimensions (tiles)
     const val YARD_WIDTH = 14
     const val YARD_HEIGHT = 12
-    const val YARD_DOOR_X = 6
-    const val YARD_DOOR_Y = 4
+    // Rows 0..4 are sky, cottage roof, tree & wooden fence — strictly non-walkable!
+    const val YARD_HORIZON_ROWS = 5
+    // Cobblestone steps right in front of the cottage's real wooden door on the left
+    const val YARD_DOOR_X = 1
+    const val YARD_DOOR_Y = 5
 
     const val YARD_GRASS_ASSET = "homestead_yard_grass.png"
     const val YARD_PATH_ASSET = "survival_floor_forest_path.png"
@@ -45,7 +49,7 @@ object HomesteadCatalog {
             PlacedFurniture(3, FurnitureKind.Wardrobe, tileX = 8, tileY = 2),
             PlacedFurniture(4, FurnitureKind.Chest, tileX = 7, tileY = 2),
             PlacedFurniture(5, FurnitureKind.Table, tileX = 4, tileY = 4),
-            PlacedFurniture(6, FurnitureKind.Lamp, tileX = 0, tileY = 2),
+            PlacedFurniture(6, FurnitureKind.Lamp, tileX = 6, tileY = 2),
             PlacedFurniture(7, FurnitureKind.Plant, tileX = 9, tileY = 2),
         ),
         inventory = mapOf(
@@ -58,9 +62,9 @@ object HomesteadCatalog {
         YardProp(
             id = "cottage",
             assetFile = "homestead_cottage.png",
-            tileX = 5,
-            tileY = 1,
-            widthTiles = 4,
+            tileX = 0,
+            tileY = 2,
+            widthTiles = 3,
             heightTiles = 3,
             solid = true,
             visualScale = 1.04f,
@@ -70,8 +74,8 @@ object HomesteadCatalog {
         YardProp(
             id = "mailbox",
             assetFile = "homestead_mailbox.png",
-            tileX = 9,
-            tileY = 5,
+            tileX = 4,
+            tileY = 6,
             widthTiles = 1,
             heightTiles = 1,
             solid = true,

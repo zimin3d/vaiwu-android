@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -583,63 +584,55 @@ fun PartyBattleScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color(Palette.Background))) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top HUD bar: Wave/Damage + Timer + Auto / Ult / 2x / Pause toggles
-            Surface(
-                color = Color(Palette.Surface).copy(alpha = 0.94f),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        val headerText = if (snapshot.mode == PartyBattleMode.DamageArena) {
-                            val rank = PartyBattleCatalog.arenaRankForDamage(snapshot.totalDamageDealt, engine.heroLevel)
-                            stringResource(R.string.party_hud_arena_damage, snapshot.totalDamageDealt, rank.label)
-                        } else {
-                            stringResource(R.string.party_hud_wave, snapshot.waveIndex + 1, snapshot.totalWaves)
-                        }
-                        Text(
-                            text = headerText,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = VaiwuColors.accent,
-                        )
-                        val secs = ceil(snapshot.timeRemainingSec).toInt().coerceAtLeast(0)
-                        Text(
-                            text = stringResource(
-                                R.string.party_hud_timer_weak,
-                                "%d:%02d".format(secs / 60, secs % 60),
-                                stringResource(elementNameRes(snapshot.stage.weakness)),
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+    BoxWithConstraints(modifier = modifier.fillMaxSize().background(Color(Palette.Background))) {
+        val isLandscape = maxWidth > maxHeight
+        val activeHero = snapshot.frontline.firstOrNull { it.slotIndex == snapshot.activeHeroSlot }
+            ?: snapshot.frontline.firstOrNull { it.alive && it.superGauge >= PartyBattleCatalog.SUPER_MAX }
+        val spec = activeHero?.let { PartyBattleCatalog.heroSpec(it.characterId) }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        HudToggleChip(
-                            label = stringResource(R.string.party_btn_auto),
-                            active = snapshot.autoBattle,
-                            onClick = { engine.toggleAutoBattle(); snapshot = engine.snapshot() },
-                        )
-                        HudToggleChip(
-                            label = stringResource(R.string.party_btn_ult_short),
-                            active = snapshot.autoUlt,
-                            onClick = { engine.toggleAutoUlt(); snapshot = engine.snapshot() },
-                        )
-                        HudToggleChip(
-                            label = "${snapshot.speedMultiplier}×",
-                            active = snapshot.speedMultiplier > 1,
-                            onClick = { engine.toggleSpeed(); snapshot = engine.snapshot() },
-                        )
-                        HudToggleChip(
-                            label = if (snapshot.phase == PartyBattlePhase.Paused) "▶" else "II",
-                            active = snapshot.phase == PartyBattlePhase.Paused,
-                            onClick = {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top HUD bar in portrait (in landscape, HUD floats compactly over the canvas to maximize stage height)
+            if (!isLandscape) {
+                Surface(
+                    color = Color(Palette.Surface).copy(alpha = 0.94f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    PartyTopHudRow(
+                        snapshot = snapshot,
+                        heroLevel = engine.heroLevel,
+                        onToggleAuto = { engine.toggleAutoBattle(); snapshot = engine.snapshot() },
+                        onToggleUlt = { engine.toggleAutoUlt(); snapshot = engine.snapshot() },
+                        onToggleSpeed = { engine.toggleSpeed(); snapshot = engine.snapshot() },
+                        onTogglePause = {
+                            engine.setPaused(snapshot.phase != PartyBattlePhase.Paused)
+                            snapshot = engine.snapshot()
+                        },
+                    )
+                }
+            }
+
+            // Battlefield Canvas (+ floating top HUD in landscape for maximum vertical stage space)
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                PartyBattleCanvas(
+                    snapshot = snapshot,
+                    onSelectEnemy = { id ->
+                        engine.selectEnemy(id)
+                        snapshot = engine.snapshot()
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (isLandscape) {
+                    Surface(
+                        color = Color(Palette.Surface).copy(alpha = 0.72f),
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                    ) {
+                        PartyTopHudRow(
+                            snapshot = snapshot,
+                            heroLevel = engine.heroLevel,
+                            onToggleAuto = { engine.toggleAutoBattle(); snapshot = engine.snapshot() },
+                            onToggleUlt = { engine.toggleAutoUlt(); snapshot = engine.snapshot() },
+                            onToggleSpeed = { engine.toggleSpeed(); snapshot = engine.snapshot() },
+                            onTogglePause = {
                                 engine.setPaused(snapshot.phase != PartyBattlePhase.Paused)
                                 snapshot = engine.snapshot()
                             },
@@ -648,163 +641,82 @@ fun PartyBattleScreen(
                 }
             }
 
-            // Battlefield Canvas
-            PartyBattleCanvas(
-                snapshot = snapshot,
-                onSelectEnemy = { id ->
-                    engine.selectEnemy(id)
-                    snapshot = engine.snapshot()
-                },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
-
-            // Bottom KonoFan Command Dock: 3 heroine status cards + 4 action buttons
+            // Bottom KonoFan Command Dock: single horizontal bar in landscape, 2-tier stack in portrait
             Surface(
                 color = Color(Palette.Surface),
                 border = BorderStroke(1.dp, Color(Palette.OutlineMuted)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    // 3 Heroine cards (HP + ATB + Super Gauge; tap card when Super == 100% to unleash Ult!)
+                if (isLandscape) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        for (hero in snapshot.frontline) {
-                            val isActive = hero.slotIndex == snapshot.activeHeroSlot
-                            val ultReady = hero.alive && hero.superGauge >= PartyBattleCatalog.SUPER_MAX
-                            val elemColor = Color(elementColorArgb(hero.element))
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(enabled = ultReady) {
-                                        engine.triggerAction(hero.slotIndex, PartyActionSlot.Ultimate)
-                                        snapshot = engine.snapshot()
-                                    },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isActive) Color(Palette.SurfaceVariant) else Color(Palette.Background),
-                                border = BorderStroke(
-                                    if (ultReady || isActive) 2.dp else 1.dp,
-                                    when {
-                                        ultReady -> VaiwuColors.accent
-                                        isActive -> elemColor
-                                        else -> Color(Palette.OutlineMuted)
-                                    },
-                                ),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = charNames.getOrElse(hero.characterId) { hero.slug },
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = if (ultReady) "ULT!" else "${hero.hp}",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (ultReady) VaiwuColors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { (hero.hp.toFloat() / hero.maxHp.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
-                                        color = Color(Palette.Secondary),
-                                        trackColor = Color(Palette.Surface),
-                                    )
-                                    LinearProgressIndicator(
-                                        progress = { hero.atb.coerceIn(0f, 1f) },
-                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                                        color = Color(0xFF63B8FFL),
-                                        trackColor = Color(Palette.Surface),
-                                    )
-                                    LinearProgressIndicator(
-                                        progress = { (hero.superGauge / PartyBattleCatalog.SUPER_MAX).coerceIn(0f, 1f) },
-                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                                        color = if (ultReady) VaiwuColors.accent else elemColor,
-                                        trackColor = Color(Palette.Surface),
-                                    )
-                                }
-                            }
+                        Row(
+                            modifier = Modifier.weight(1.05f),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            PartyHeroStatusCards(
+                                snapshot = snapshot,
+                                charNames = charNames,
+                                compact = true,
+                                onTriggerUlt = { slot ->
+                                    engine.triggerAction(slot, PartyActionSlot.Ultimate)
+                                    snapshot = engine.snapshot()
+                                },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.weight(1.25f),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            PartyActionSkillRow(
+                                snapshot = snapshot,
+                                activeHero = activeHero,
+                                spec = spec,
+                                compact = true,
+                                onTrigger = { slot, action ->
+                                    engine.triggerAction(slot, action)
+                                    snapshot = engine.snapshot()
+                                },
+                            )
                         }
                     }
-
-                    // Active Heroine's 4 Action Buttons
-                    val activeHero = snapshot.frontline.firstOrNull { it.slotIndex == snapshot.activeHeroSlot }
-                        ?: snapshot.frontline.firstOrNull { it.alive && it.superGauge >= PartyBattleCatalog.SUPER_MAX }
-                    val spec = activeHero?.let { PartyBattleCatalog.heroSpec(it.characterId) }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ActionSkillButton(
-                            title = stringResource(spec?.basicAttack?.nameRes ?: R.string.party_action_basic),
-                            subtitle = stringResource(R.string.party_action_basic),
-                            iconRes = skillIconRes(spec?.basicAttack),
-                            enabled = activeHero != null && activeHero.atb >= 1f && snapshot.cutIn == null,
-                            accent = Color(Palette.Primary),
-                            onClick = {
-                                activeHero?.let { engine.triggerAction(it.slotIndex, PartyActionSlot.Basic) }
-                                snapshot = engine.snapshot()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        ActionSkillButton(
-                            title = stringResource(spec?.skill1?.nameRes ?: R.string.party_action_skill1),
-                            subtitle = if (activeHero != null && activeHero.skill1Cd > 0f) {
-                                stringResource(R.string.party_cd_sec, ceil(activeHero.skill1Cd).toInt())
-                            } else {
-                                stringResource(R.string.party_cd_ready)
-                            },
-                            iconRes = skillIconRes(spec?.skill1),
-                            enabled = activeHero != null && activeHero.atb >= 1f && activeHero.skill1Cd <= 0f && snapshot.cutIn == null,
-                            accent = spec?.let { Color(elementColorArgb(it.skill1.element)) } ?: Color(Palette.Secondary),
-                            onClick = {
-                                activeHero?.let { engine.triggerAction(it.slotIndex, PartyActionSlot.Skill1) }
-                                snapshot = engine.snapshot()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        ActionSkillButton(
-                            title = stringResource(spec?.skill2?.nameRes ?: R.string.party_action_skill2),
-                            subtitle = if (activeHero != null && activeHero.skill2Cd > 0f) {
-                                stringResource(R.string.party_cd_sec, ceil(activeHero.skill2Cd).toInt())
-                            } else {
-                                stringResource(R.string.party_cd_ready)
-                            },
-                            iconRes = skillIconRes(spec?.skill2),
-                            enabled = activeHero != null && activeHero.atb >= 1f && activeHero.skill2Cd <= 0f && snapshot.cutIn == null,
-                            accent = spec?.let { Color(elementColorArgb(it.skill2.element)) } ?: Color(Palette.Secondary),
-                            onClick = {
-                                activeHero?.let { engine.triggerAction(it.slotIndex, PartyActionSlot.Skill2) }
-                                snapshot = engine.snapshot()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        ActionSkillButton(
-                            title = stringResource(spec?.ultimate?.nameRes ?: R.string.party_btn_ult_short),
-                            subtitle = "${activeHero?.superGauge?.toInt() ?: 0}%",
-                            iconRes = skillIconRes(spec?.ultimate),
-                            enabled = activeHero != null && activeHero.superGauge >= PartyBattleCatalog.SUPER_MAX && snapshot.cutIn == null,
-                            accent = VaiwuColors.accent,
-                            onClick = {
-                                activeHero?.let { engine.triggerAction(it.slotIndex, PartyActionSlot.Ultimate) }
-                                snapshot = engine.snapshot()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            PartyHeroStatusCards(
+                                snapshot = snapshot,
+                                charNames = charNames,
+                                compact = false,
+                                onTriggerUlt = { slot ->
+                                    engine.triggerAction(slot, PartyActionSlot.Ultimate)
+                                    snapshot = engine.snapshot()
+                                },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            PartyActionSkillRow(
+                                snapshot = snapshot,
+                                activeHero = activeHero,
+                                spec = spec,
+                                compact = false,
+                                onTrigger = { slot, action ->
+                                    engine.triggerAction(slot, action)
+                                    snapshot = engine.snapshot()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -959,12 +871,194 @@ private fun HudToggleChip(
 }
 
 @Composable
+private fun PartyTopHudRow(
+    snapshot: PartyBattleSnapshot,
+    heroLevel: Int,
+    onToggleAuto: () -> Unit,
+    onToggleUlt: () -> Unit,
+    onToggleSpeed: () -> Unit,
+    onTogglePause: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column {
+            val headerText = if (snapshot.mode == PartyBattleMode.DamageArena) {
+                val rank = PartyBattleCatalog.arenaRankForDamage(snapshot.totalDamageDealt, heroLevel)
+                stringResource(R.string.party_hud_arena_damage, snapshot.totalDamageDealt, rank.label)
+            } else {
+                stringResource(R.string.party_hud_wave, snapshot.waveIndex + 1, snapshot.totalWaves)
+            }
+            Text(
+                text = headerText,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = VaiwuColors.accent,
+            )
+            val secs = ceil(snapshot.timeRemainingSec).toInt().coerceAtLeast(0)
+            Text(
+                text = stringResource(
+                    R.string.party_hud_timer_weak,
+                    "%d:%02d".format(secs / 60, secs % 60),
+                    stringResource(elementNameRes(snapshot.stage.weakness)),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            HudToggleChip(label = stringResource(R.string.party_btn_auto), active = snapshot.autoBattle, onClick = onToggleAuto)
+            HudToggleChip(label = stringResource(R.string.party_btn_ult_short), active = snapshot.autoUlt, onClick = onToggleUlt)
+            HudToggleChip(label = "${snapshot.speedMultiplier}×", active = snapshot.speedMultiplier > 1, onClick = onToggleSpeed)
+            HudToggleChip(
+                label = if (snapshot.phase == PartyBattlePhase.Paused) "▶" else "II",
+                active = snapshot.phase == PartyBattlePhase.Paused,
+                onClick = onTogglePause,
+            )
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.PartyHeroStatusCards(
+    snapshot: PartyBattleSnapshot,
+    charNames: Array<String>,
+    compact: Boolean,
+    onTriggerUlt: (Int) -> Unit,
+) {
+    for (hero in snapshot.frontline) {
+        val isActive = hero.slotIndex == snapshot.activeHeroSlot
+        val ultReady = hero.alive && hero.superGauge >= PartyBattleCatalog.SUPER_MAX
+        val elemColor = Color(elementColorArgb(hero.element))
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = ultReady) { onTriggerUlt(hero.slotIndex) },
+            shape = RoundedCornerShape(10.dp),
+            color = if (isActive) Color(Palette.SurfaceVariant) else Color(Palette.Background),
+            border = BorderStroke(
+                if (ultReady || isActive) 2.dp else 1.dp,
+                when {
+                    ultReady -> VaiwuColors.accent
+                    isActive -> elemColor
+                    else -> Color(Palette.OutlineMuted)
+                },
+            ),
+        ) {
+            Column(
+                modifier = Modifier.padding(if (compact) 4.dp else 6.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = charNames.getOrElse(hero.characterId) { hero.slug },
+                        fontSize = if (compact) 10.sp else 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (ultReady) "ULT!" else "${hero.hp}",
+                        fontSize = if (compact) 9.sp else 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (ultReady) VaiwuColors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { (hero.hp.toFloat() / hero.maxHp.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(if (compact) 4.dp else 5.dp).clip(RoundedCornerShape(3.dp)),
+                    color = Color(Palette.Secondary),
+                    trackColor = Color(Palette.Surface),
+                )
+                LinearProgressIndicator(
+                    progress = { hero.atb.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(if (compact) 3.dp else 4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = Color(0xFF63B8FFL),
+                    trackColor = Color(Palette.Surface),
+                )
+                LinearProgressIndicator(
+                    progress = { (hero.superGauge / PartyBattleCatalog.SUPER_MAX).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(if (compact) 3.dp else 4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = if (ultReady) VaiwuColors.accent else elemColor,
+                    trackColor = Color(Palette.Surface),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.PartyActionSkillRow(
+    snapshot: PartyBattleSnapshot,
+    activeHero: PartyHeroView?,
+    spec: PartyHeroSpec?,
+    compact: Boolean,
+    onTrigger: (Int, PartyActionSlot) -> Unit,
+) {
+    ActionSkillButton(
+        title = stringResource(spec?.basicAttack?.nameRes ?: R.string.party_action_basic),
+        subtitle = stringResource(R.string.party_action_basic),
+        iconRes = skillIconRes(spec?.basicAttack),
+        enabled = activeHero != null && activeHero.atb >= 1f && snapshot.cutIn == null,
+        accent = Color(Palette.Primary),
+        compact = compact,
+        onClick = { activeHero?.let { onTrigger(it.slotIndex, PartyActionSlot.Basic) } },
+        modifier = Modifier.weight(1f),
+    )
+    ActionSkillButton(
+        title = stringResource(spec?.skill1?.nameRes ?: R.string.party_action_skill1),
+        subtitle = if (activeHero != null && activeHero.skill1Cd > 0f) {
+            stringResource(R.string.party_cd_sec, ceil(activeHero.skill1Cd).toInt())
+        } else {
+            stringResource(R.string.party_cd_ready)
+        },
+        iconRes = skillIconRes(spec?.skill1),
+        enabled = activeHero != null && activeHero.atb >= 1f && activeHero.skill1Cd <= 0f && snapshot.cutIn == null,
+        accent = spec?.let { Color(elementColorArgb(it.skill1.element)) } ?: Color(Palette.Secondary),
+        compact = compact,
+        onClick = { activeHero?.let { onTrigger(it.slotIndex, PartyActionSlot.Skill1) } },
+        modifier = Modifier.weight(1f),
+    )
+    ActionSkillButton(
+        title = stringResource(spec?.skill2?.nameRes ?: R.string.party_action_skill2),
+        subtitle = if (activeHero != null && activeHero.skill2Cd > 0f) {
+            stringResource(R.string.party_cd_sec, ceil(activeHero.skill2Cd).toInt())
+        } else {
+            stringResource(R.string.party_cd_ready)
+        },
+        iconRes = skillIconRes(spec?.skill2),
+        enabled = activeHero != null && activeHero.atb >= 1f && activeHero.skill2Cd <= 0f && snapshot.cutIn == null,
+        accent = spec?.let { Color(elementColorArgb(it.skill2.element)) } ?: Color(Palette.Secondary),
+        compact = compact,
+        onClick = { activeHero?.let { onTrigger(it.slotIndex, PartyActionSlot.Skill2) } },
+        modifier = Modifier.weight(1f),
+    )
+    ActionSkillButton(
+        title = stringResource(spec?.ultimate?.nameRes ?: R.string.party_btn_ult_short),
+        subtitle = "${activeHero?.superGauge?.toInt() ?: 0}%",
+        iconRes = skillIconRes(spec?.ultimate),
+        enabled = activeHero != null && activeHero.superGauge >= PartyBattleCatalog.SUPER_MAX && snapshot.cutIn == null,
+        accent = VaiwuColors.accent,
+        compact = compact,
+        onClick = { activeHero?.let { onTrigger(it.slotIndex, PartyActionSlot.Ultimate) } },
+        modifier = Modifier.weight(1f),
+    )
+}
+
+@Composable
 private fun ActionSkillButton(
     title: String,
     subtitle: String,
     iconRes: Int,
     enabled: Boolean,
     accent: Color,
+    compact: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -972,7 +1066,7 @@ private fun ActionSkillButton(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(10.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = if (compact) 3.dp else 4.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = accent.copy(alpha = 0.24f),
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -980,21 +1074,21 @@ private fun ActionSkillButton(
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
         ),
         border = BorderStroke(1.dp, if (enabled) accent else Color(Palette.OutlineMuted)),
-        modifier = modifier.height(66.dp),
+        modifier = modifier.height(if (compact) 56.dp else 66.dp),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp),
         ) {
             Image(
                 painter = painterResource(iconRes),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)),
+                modifier = Modifier.size(if (compact) 22.dp else 26.dp).clip(RoundedCornerShape(6.dp)),
             )
             Text(
                 text = title,
-                fontSize = 9.sp,
+                fontSize = if (compact) 8.sp else 9.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

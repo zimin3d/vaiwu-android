@@ -169,4 +169,43 @@ class HomesteadEngineTest {
             assertTrue("$bedSleep missing from catalog", bedSleep in assets)
         }
     }
+
+    @Test
+    fun yardSkyRowsAreNeverWalkableAndDioramaViewportMapsFloorInBothOrientations() {
+        val yardEngine = HomesteadEngine(HomesteadCatalog.defaultSaveState(), HomesteadZone.YardExterior)
+        // Regression guard: heroine must NEVER be able to walk into the sky/roof/fence rows (0..4)
+        for (ty in 0 until HomesteadCatalog.YARD_HORIZON_ROWS) {
+            for (tx in 0 until HomesteadCatalog.YARD_WIDTH) {
+                assertFalse("Yard sky/horizon tile ($tx, $ty) must NOT be walkable", yardEngine.isTileWalkable(tx, ty))
+            }
+        }
+        assertTrue(yardEngine.isTileWalkable(HomesteadCatalog.YARD_DOOR_X, HomesteadCatalog.YARD_DOOR_Y))
+
+        // House door is on the left arched wall (x = 0)
+        assertEquals(0, HomesteadCatalog.HOUSE_DOOR_X)
+
+        val houseSnap = HomesteadEngine(HomesteadCatalog.defaultSaveState(), HomesteadZone.HouseInterior).snapshot()
+        val yardSnap = yardEngine.snapshot()
+
+        for ((w, h) in listOf(1080f to 1900f, 2200f to 900f)) {
+            val houseVp = computeDioramaViewport(w, h, houseSnap, editMode = false)
+            // Floor must lie strictly inside the stage's lower half (below baseboard ~44%)
+            assertTrue(houseVp.floorTop >= houseVp.stageTop + houseVp.stageH * 0.43f)
+            // Round-trip screenToTile for floor center tile (5, 5)
+            val sx = houseVp.tileXToScreen(5.5f)
+            val sy = houseVp.tileYToScreen(5.5f)
+            assertEquals(5 to 5, houseVp.screenToTile(sx, sy))
+            // Tapping the painted arched wooden door on the left wall maps to HOUSE_DOOR
+            val doorTap = houseVp.screenToTile(
+                houseVp.stageLeft + houseVp.stageW * 0.08f,
+                houseVp.stageTop + houseVp.stageH * 0.35f,
+            )
+            assertEquals(HomesteadCatalog.HOUSE_DOOR_X to HomesteadCatalog.HOUSE_DOOR_Y, doorTap)
+
+            val yardVp = computeDioramaViewport(w, h, yardSnap, editMode = false)
+            // Heroine foot in yard must always sit strictly inside the meadow floor (below horizon)
+            val heroFootY = yardVp.tileYToScreen(yardSnap.playerY)
+            assertTrue("Yard heroine foot ($heroFootY) must stay below horizon (${yardVp.floorTop})", heroFootY >= yardVp.floorTop)
+        }
+    }
 }

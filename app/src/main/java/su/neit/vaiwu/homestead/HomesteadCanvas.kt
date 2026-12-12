@@ -47,6 +47,7 @@ import kotlin.math.sin
 
 private const val TAP_SLOP_PX = 16f
 private const val JOYSTICK_MAX_RADIUS_PX = 120f
+private const val DIORAMA_ASPECT = 960f / 540f
 
 /** Live drag-and-drop preview state while dragging a furniture item in Edit Mode. */
 data class DragPreview(
@@ -58,11 +59,136 @@ data class DragPreview(
 )
 
 /**
- * Interactive 60 FPS Compose Canvas rendering the Homestead house interior and
- * exterior yard, with Stardew-style hybrid controls:
- * - Normal mode: tap-to-walk / tap-to-interact + hold-and-drag virtual joystick.
- * - Edit mode: direct drag-and-drop on any furniture (with live green/red grid snap
- *   preview) OR tap to select / tap tile to move or place!
+ * Pure 2.5D diorama projection mapping between engine tile coordinates and
+ * screen pixels on the 16:9 anime diorama stage (for both Portrait & Landscape).
+ */
+internal data class DioramaViewport(
+    val stageLeft: Float,
+    val stageTop: Float,
+    val stageW: Float,
+    val stageH: Float,
+    val floorLeft: Float,
+    val floorTop: Float,
+    val floorW: Float,
+    val floorH: Float,
+    val gridWidth: Int,
+    val minWalkableRow: Int,
+    val walkableRows: Int,
+    val zone: HomesteadZone,
+) {
+    val tileStepX: Float get() = floorW / gridWidth.coerceAtLeast(1)
+    val tileStepY: Float get() = floorH / walkableRows.coerceAtLeast(1)
+    /** Unified visual scale reference proportional to the stage size. */
+    val unitPx: Float get() = (tileStepX * 0.60f + tileStepY * 0.40f).coerceAtLeast(24f)
+
+    fun tileXToScreen(tx: Float): Float = floorLeft + tx * tileStepX
+
+    fun tileYToScreen(ty: Float): Float = floorTop + (ty - minWalkableRow) * tileStepY
+
+    /** Depth scale (0.86 near back wall/fence -> 1.10 at foreground floor edge). */
+    fun depthScaleAt(ty: Float): Float {
+        val t = ((ty - minWalkableRow) / walkableRows.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        return 0.86f + t * 0.24f
+    }
+
+    /** Inverse mapping from a screen tap/drag point back to discrete engine tile `(tx, ty)`. */
+    fun screenToTile(sx: Float, sy: Float): Pair<Int, Int> {
+        // Direct tap on the painted arched wooden door on the left wall / cottage facade
+        if (zone == HomesteadZone.HouseInterior) {
+            if (sx in stageLeft..(stageLeft + stageW * 0.16f) &&
+                sy in (stageTop + stageH * 0.12f)..(floorTop + tileStepY * 2.8f)
+            ) {
+                return HomesteadCatalog.HOUSE_DOOR_X to HomesteadCatalog.HOUSE_DOOR_Y
+            }
+        } else {
+            if (sx in stageLeft..(stageLeft + stageW * 0.18f) &&
+                sy in (stageTop + stageH * 0.14f)..(floorTop + tileStepY * 1.4f)
+            ) {
+                return HomesteadCatalog.YARD_DOOR_X to HomesteadCatalog.YARD_DOOR_Y
+            }
+        }
+        val tx = floor((sx - floorLeft) / tileStepX).toInt()
+        val ty = minWalkableRow + floor((sy - floorTop) / tileStepY).toInt()
+        return tx to ty
+    }
+}
+
+internal fun computeDioramaViewport(
+    canvasW: Float,
+    canvasH: Float,
+    snap: HomesteadSnapshot,
+    editMode: Boolean,
+): DioramaViewport {
+    val w = canvasW.coerceAtLeast(1f)
+    val h = canvasH.coerceAtLeast(1f)
+    val isLandscape = w > h
+
+    val stageW: Float
+    val stageH: Float
+    if (isLandscape) {
+        // Fill the landscape canvas edge-to-edge while preserving exact 16:9 proportions
+        val scale = maxOf(w / 960f, h / 540f)
+        stageW = 960f * scale
+        stageH = 540f * scale
+    } else if (editMode && snap.zone == HomesteadZone.HouseInterior) {
+        // In portrait Edit Mode, fit the full width of the room so every tile is visible at once
+        stageW = w
+        stageH = (w / DIORAMA_ASPECT).coerceAtMost(h * 0.86f)
+    } else {
+        // In portrait Play Mode, use a lush wide diorama that pans smoothly horizontally with the heroine
+        stageH = minOf(h * 0.72f, w * 0.90f)
+        stageW = maxOf(w, stageH * DIORAMA_ASPECT)
+    }
+
+    val stageTop = if (stageH <= h) {
+        val bias = if (editMode && snap.zone == HomesteadZone.HouseInterior) 0.42f else 0.50f
+        (h - stageH) * bias
+    } else {
+        // Bottom-weighted crop in ultra-wide landscape so the entire floor stays visible
+        (h - stageH) * 0.82f
+    }
+
+    val isHouse = snap.zone == HomesteadZone.HouseInterior
+    val minRow = if (isHouse) HomesteadCatalog.HOUSE_WALL_ROWS else HomesteadCatalog.YARD_HORIZON_ROWS
+    val walkRows = (snap.gridHeight - minRow).coerceAtLeast(1)
+
+    val floorLeftFrac = if (isHouse) 0.09f else 0.03f
+    val floorRightFrac = if (isHouse) 0.93f else 0.97f
+    val floorTopFrac = if (isHouse) 0.445f else 0.465f
+    val floorBottomFrac = if (isHouse) 0.945f else 0.965f
+
+    val stageLeft = if (stageW <= w) {
+        (w - stageW) * 0.5f
+    } else {
+        val playerFracX = floorLeftFrac + (snap.playerX / snap.gridWidth.coerceAtLeast(1)) * (floorRightFrac - floorLeftFrac)
+        val desired = w * 0.5f - playerFracX * stageW
+        desired.coerceIn(w - stageW, 0f)
+    }
+
+    val floorLeft = stageLeft + stageW * floorLeftFrac
+    val floorW = stageW * (floorRightFrac - floorLeftFrac)
+    val floorTop = stageTop + stageH * floorTopFrac
+    val floorH = stageH * (floorBottomFrac - floorTopFrac)
+
+    return DioramaViewport(
+        stageLeft = stageLeft,
+        stageTop = stageTop,
+        stageW = stageW,
+        stageH = stageH,
+        floorLeft = floorLeft,
+        floorTop = floorTop,
+        floorW = floorW,
+        floorH = floorH,
+        gridWidth = snap.gridWidth,
+        minWalkableRow = minRow,
+        walkableRows = walkRows,
+        zone = snap.zone,
+    )
+}
+
+/**
+ * Interactive 60 FPS Compose Canvas rendering the 2.5D anime diorama Homestead
+ * (House Interior + Exterior Cottage Yard) in both Portrait & Landscape.
  */
 @Composable
 fun HomesteadCanvas(
@@ -112,7 +238,7 @@ fun HomesteadCanvas(
             ?: HomesteadCatalog.bedSleepAssetFor(characterSlug)
     }
 
-    val assetNames = remember(characterSlug, activeHeroineId, snapshot.zone, snapshot.floorStyle) {
+    val assetNames = remember(characterSlug, activeHeroineId, snapshot.zone, snapshot.wallStyle, snapshot.floorStyle) {
         buildList {
             addAll(heroIdleFrames)
             addAll(heroWalkFrames)
@@ -149,16 +275,14 @@ fun HomesteadCanvas(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val origin = down.position
-                    val startLayout = computeCameraLayout(
-                        widthPx = size.width.toFloat(),
-                        heightPx = size.height.toFloat(),
+                    val startVp = computeDioramaViewport(
+                        canvasW = size.width.toFloat(),
+                        canvasH = size.height.toFloat(),
                         snap = currentSnapshot,
                         editMode = currentEditMode,
                     )
-                    val startTx = floor((origin.x - startLayout.originX) / startLayout.tilePx).toInt()
-                    val startTy = floor((origin.y - startLayout.originY) / startLayout.tilePx).toInt()
+                    val (startTx, startTy) = startVp.screenToTile(origin.x, origin.y)
 
-                    // Only grab existing furniture for drag-and-drop when NOT actively placing a new item from inventory.
                     val grabbedItem = if (
                         currentEditMode &&
                         currentPlacingKind == null &&
@@ -195,25 +319,26 @@ fun HomesteadCanvas(
                         val dist = hypot(delta.x, delta.y)
 
                         if (currentEditMode && grabbedItem != null) {
-                            if (dist > TAP_SLOP_PX) {
-                                draggingFurniture = true
-                            }
+                            if (dist > TAP_SLOP_PX) draggingFurniture = true
                             if (draggingFurniture) {
-                                val curLayout = computeCameraLayout(
-                                    widthPx = size.width.toFloat(),
-                                    heightPx = size.height.toFloat(),
+                                val curVp = computeDioramaViewport(
+                                    canvasW = size.width.toFloat(),
+                                    canvasH = size.height.toFloat(),
                                     snap = currentSnapshot,
-                                    editMode = currentEditMode,
+                                    editMode = true,
                                 )
-                                val curTx = floor((change.position.x - curLayout.originX) / curLayout.tilePx).toInt() - grabOffsetX
-                                val curTy = floor((change.position.y - curLayout.originY) / curLayout.tilePx).toInt() - grabOffsetY
-                                val (clampedX, clampedY, valid) = currentCheckMove(grabbedItem, curTx, curTy)
+                                val (curTx, curTy) = curVp.screenToTile(change.position.x, change.position.y)
+                                val (clampedX, clampedY, isValid) = currentCheckMove(
+                                    grabbedItem,
+                                    curTx - grabOffsetX,
+                                    curTy - grabOffsetY,
+                                )
                                 dragPreview = DragPreview(
                                     instanceId = grabbedItem.instanceId,
                                     kind = grabbedItem.kind,
                                     tileX = clampedX,
                                     tileY = clampedY,
-                                    valid = valid,
+                                    valid = isValid,
                                 )
                                 change.consume()
                             }
@@ -221,35 +346,42 @@ fun HomesteadCanvas(
                             draggingJoy = true
                             stickOrigin = origin
                             val clamped = dist.coerceAtMost(JOYSTICK_MAX_RADIUS_PX)
-                            val nx = delta.x / dist
-                            val ny = delta.y / dist
-                            val mag = (clamped / JOYSTICK_MAX_RADIUS_PX).coerceIn(0f, 1f)
-                            stickKnob = Offset(origin.x + nx * clamped, origin.y + ny * clamped)
-                            currentOnJoy(nx * mag, ny * mag)
-                            change.consume()
-                        } else if (draggingJoy) {
-                            stickKnob = change.position
-                            currentOnJoy(0f, 0f)
+                            val nx = (delta.x / dist) * (clamped / JOYSTICK_MAX_RADIUS_PX)
+                            val ny = (delta.y / dist) * (clamped / JOYSTICK_MAX_RADIUS_PX)
+                            stickKnob = Offset(
+                                origin.x + (delta.x / dist) * clamped,
+                                origin.y + (delta.y / dist) * clamped,
+                            )
+                            currentOnJoy(nx, ny)
                             change.consume()
                         }
                     }
 
-                    stickOrigin = null
-                    stickKnob = null
+                    if (draggingJoy) {
+                        stickOrigin = null
+                        stickKnob = null
+                        currentOnJoy(0f, 0f)
+                    }
                     dragPreview = null
-                    currentOnJoy(0f, 0f)
                 }
             },
     ) {
-        val layout = computeCameraLayout(size.width, size.height, snapshot, editMode)
-        val tilePx = layout.tilePx
+        val vp = computeDioramaViewport(size.width, size.height, snapshot, editMode)
 
-        // Cohesive dark Vaiwu canvas backdrop
-        drawRect(color = Color(if (snapshot.zone == HomesteadZone.HouseInterior) Palette.Background else 0xFF13221CL))
+        // Cozy atmospheric backdrop fill outside diorama frame in portrait
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = if (snapshot.zone == HomesteadZone.HouseInterior) {
+                    listOf(Color(0xFF171329L), Color(0xFF221B3BL))
+                } else {
+                    listOf(Color(0xFF1D3557L), Color(0xFF2E5939L))
+                },
+            ),
+        )
 
         if (snapshot.zone == HomesteadZone.HouseInterior) {
-            drawHouseInterior(
-                layout = layout,
+            drawDioramaHouse(
+                vp = vp,
                 snapshot = snapshot,
                 hour = hour,
                 isSleeping = isSleeping,
@@ -263,8 +395,8 @@ fun HomesteadCanvas(
                 heroWalkFrames = heroWalkFrames,
             )
         } else {
-            drawYardExterior(
-                layout = layout,
+            drawDioramaYard(
+                vp = vp,
                 snapshot = snapshot,
                 hour = hour,
                 bitmaps = bitmaps,
@@ -273,88 +405,40 @@ fun HomesteadCanvas(
             )
         }
 
-        // Tap-to-walk destination ring
+        // Tap-to-walk destination ring on the floor
         val tx = snapshot.targetTileX
         val ty = snapshot.targetTileY
         if (!editMode && tx != null && ty != null) {
-            val cx = layout.originX + (tx + 0.5f) * tilePx
-            val cy = layout.originY + (ty + 0.5f) * tilePx
-            drawCircle(
-                color = Color(Palette.Primary).copy(alpha = 0.24f),
-                radius = tilePx * 0.34f,
-                center = Offset(cx, cy),
+            val cx = vp.tileXToScreen(tx + 0.5f)
+            val cy = vp.tileYToScreen(ty + 0.5f)
+            val rx = vp.tileStepX * 0.36f
+            val ry = vp.tileStepY * 0.24f
+            drawOval(
+                color = Color(Palette.Primary).copy(alpha = 0.25f),
+                topLeft = Offset(cx - rx, cy - ry),
+                size = Size(rx * 2f, ry * 2f),
             )
-            drawCircle(
+            drawOval(
                 color = Color(Palette.Primary).copy(alpha = 0.85f),
-                radius = tilePx * 0.34f,
-                center = Offset(cx, cy),
+                topLeft = Offset(cx - rx, cy - ry),
+                size = Size(rx * 2f, ry * 2f),
                 style = Stroke(width = 2.5f),
             )
         }
 
-        // Floating joystick indicator
+        // Floating virtual joystick indicator
         val origin = stickOrigin
         val knob = stickKnob
         if (origin != null && knob != null && !editMode) {
-            drawCircle(
-                color = Color(Palette.Primary).copy(alpha = 0.14f),
-                radius = JOYSTICK_MAX_RADIUS_PX,
-                center = origin,
-            )
-            drawCircle(
-                color = Color(Palette.Primary).copy(alpha = 0.45f),
-                radius = JOYSTICK_MAX_RADIUS_PX,
-                center = origin,
-                style = Stroke(width = 3f),
-            )
-            drawCircle(
-                color = Color(Palette.Primary).copy(alpha = 0.72f),
-                radius = 30f,
-                center = knob,
-            )
+            drawCircle(Color(Palette.Primary).copy(alpha = 0.14f), JOYSTICK_MAX_RADIUS_PX, origin)
+            drawCircle(Color(Palette.Primary).copy(alpha = 0.45f), JOYSTICK_MAX_RADIUS_PX, origin, style = Stroke(3f))
+            drawCircle(Color(Palette.Primary).copy(alpha = 0.72f), 28f, knob)
         }
     }
 }
 
-private data class CameraLayout(
-    val tilePx: Float,
-    val originX: Float,
-    val originY: Float,
-)
-
-private fun computeCameraLayout(
-    widthPx: Float,
-    heightPx: Float,
-    snap: HomesteadSnapshot,
-    editMode: Boolean,
-): CameraLayout {
-    val shortSide = minOf(widthPx, heightPx).coerceAtLeast(320f)
-    val tilePx = if (snap.zone == HomesteadZone.HouseInterior) {
-        (widthPx / (snap.gridWidth + 0.6f)).coerceIn(36f, 88f)
-    } else {
-        (shortSide / 8.5f).coerceIn(42f, 84f)
-    }
-    val mapW = snap.gridWidth * tilePx
-    val mapH = snap.gridHeight * tilePx
-
-    val originX = if (mapW <= widthPx) {
-        (widthPx - mapW) * 0.5f
-    } else {
-        val desired = widthPx * 0.5f - snap.playerX * tilePx
-        desired.coerceIn(widthPx - mapW - 16f, 16f)
-    }
-    val verticalBias = if (editMode && snap.zone == HomesteadZone.HouseInterior) 0.34f else 0.44f
-    val originY = if (mapH <= heightPx) {
-        (heightPx - mapH) * verticalBias
-    } else {
-        val desired = heightPx * 0.5f - snap.playerY * tilePx
-        desired.coerceIn(heightPx - mapH - 24f, 24f)
-    }
-    return CameraLayout(tilePx = tilePx, originX = originX, originY = originY)
-}
-
-private fun DrawScope.drawHouseInterior(
-    layout: CameraLayout,
+private fun DrawScope.drawDioramaHouse(
+    vp: DioramaViewport,
     snapshot: HomesteadSnapshot,
     hour: Int,
     isSleeping: Boolean,
@@ -367,539 +451,295 @@ private fun DrawScope.drawHouseInterior(
     heroIdleFrames: List<String>,
     heroWalkFrames: List<String>,
 ) {
-    val tilePx = layout.tilePx
-    val ox = layout.originX
-    val oy = layout.originY
-    val mapW = snapshot.gridWidth * tilePx
-    val mapH = snapshot.gridHeight * tilePx
-    val wallH = snapshot.wallRows * tilePx
-
-    // Outer cozy room drop shadow
-    drawRoundRect(
-        color = Color.Black.copy(alpha = 0.42f),
-        topLeft = Offset(ox - 6f, oy - 4f),
-        size = Size(mapW + 12f, mapH + 14f),
-        cornerRadius = CornerRadius(14f),
-    )
-
-    // 1. Full 2.5D anime diorama room backdrop (arched wooden door on left, window center, flat wooden floor)
-    val dioramaRoomImg = bitmaps[HomesteadCatalog.dioramaRoomAsset(snapshot.wallStyle)]?.asImageBitmap()
-    if (dioramaRoomImg != null) {
-        // Align the backdrop's baseboard (~44% from top) with oy + wallH (tileY = 2)
-        val floorH = (snapshot.gridHeight - snapshot.wallRows) * tilePx
-        val totalImgH = (floorH / 0.56f).roundToInt().coerceAtLeast(mapH.roundToInt())
-        val imgTop = (oy + wallH - totalImgH * 0.44f).roundToInt()
+    // 1. Full 16:9 2.5D anime diorama room backdrop (arched wooden door on left wall, window center, flat wooden floor)
+    val roomImg = bitmaps[HomesteadCatalog.dioramaRoomAsset(snapshot.wallStyle)]?.asImageBitmap()
+    if (roomImg != null) {
         drawImage(
-            image = dioramaRoomImg,
-            dstOffset = IntOffset(ox.roundToInt(), imgTop),
-            dstSize = IntSize(mapW.roundToInt(), totalImgH),
+            image = roomImg,
+            dstOffset = IntOffset(vp.stageLeft.roundToInt(), vp.stageTop.roundToInt()),
+            dstSize = IntSize(vp.stageW.roundToInt(), vp.stageH.roundToInt()),
         )
-        // Optional subtle floor tint when player switches floor style
-        val floorTint = when (snapshot.floorStyle) {
-            FloorStyle.WarmWood -> Color.Transparent
-            FloorStyle.DarkParquet -> Color(0xFF2B1B14L).copy(alpha = 0.28f)
-            FloorStyle.CozyCarpet -> Color(0xFF47366AL).copy(alpha = 0.26f)
-            FloorStyle.StoneTiles -> Color(0xFF4C5366L).copy(alpha = 0.26f)
-        }
-        if (floorTint.alpha > 0f) {
-            drawRect(floorTint, Offset(ox, oy + wallH), Size(mapW, floorH))
-        }
-        // Soft time-of-day atmospheric tint
-        val timeTint = when (hour) {
-            in 17..20 -> Color(0xFFE08AA8L).copy(alpha = 0.12f)
-            in 21..23, in 0..5 -> Color(0xFF141B3CL).copy(alpha = 0.30f)
-            else -> Color.Transparent
-        }
-        if (timeTint.alpha > 0f) {
-            drawRect(timeTint, Offset(ox, imgTop.toFloat()), Size(mapW, totalImgH.toFloat()))
-        }
     } else {
-        drawRect(
-            color = Color(snapshot.wallStyle.wallColor),
-            topLeft = Offset(ox, oy),
-            size = Size(mapW, wallH),
-        )
-        drawRect(
-            color = Color(snapshot.floorStyle.fallbackColor),
-            topLeft = Offset(ox, oy + wallH),
-            size = Size(mapW, mapH - wallH),
-        )
+        drawRect(Color(snapshot.wallStyle.wallColor), Offset(vp.stageLeft, vp.stageTop), Size(vp.stageW, vp.stageH * 0.45f))
+        drawRect(Color(snapshot.floorStyle.fallbackColor), Offset(vp.floorLeft, vp.floorTop), Size(vp.floorW, vp.floorH))
     }
 
-    val doorX = ox + snapshot.doorTileX * tilePx
-    val doorY = oy + snapshot.doorTileY * tilePx
+    // Optional subtle floor tint for non-default floor styles
+    val floorTint = when (snapshot.floorStyle) {
+        FloorStyle.WarmWood -> Color.Transparent
+        FloorStyle.DarkParquet -> Color(0xFF2B1B14L).copy(alpha = 0.28f)
+        FloorStyle.CozyCarpet -> Color(0xFF47366AL).copy(alpha = 0.24f)
+        FloorStyle.StoneTiles -> Color(0xFF4C5366L).copy(alpha = 0.24f)
+    }
+    if (floorTint.alpha > 0f) {
+        drawRect(floorTint, Offset(vp.floorLeft, vp.floorTop), Size(vp.floorW, vp.floorH))
+    }
 
-    // Subtle welcome-mat exit zone indicator at bottom center (no ugly ellipse)
-    drawRoundRect(
-        color = Color(0xFF6B4632L).copy(alpha = 0.72f),
-        topLeft = Offset(doorX + tilePx * 0.18f, doorY + tilePx * 0.48f),
-        size = Size(tilePx * 1.64f, tilePx * 0.42f),
-        cornerRadius = CornerRadius(6f),
-    )
-    drawRoundRect(
-        color = Color(Palette.Accent).copy(alpha = 0.75f),
-        topLeft = Offset(doorX + tilePx * 0.18f, doorY + tilePx * 0.48f),
-        size = Size(tilePx * 1.64f, tilePx * 0.42f),
-        cornerRadius = CornerRadius(6f),
-        style = Stroke(width = 2f),
+    // Subtle warm golden glow right at the left-wall arched wooden door threshold (no fake rectangle/ellipse at bottom!)
+    val doorScreenX = vp.tileXToScreen(HomesteadCatalog.HOUSE_DOOR_X + 0.35f)
+    val doorScreenY = vp.tileYToScreen(HomesteadCatalog.HOUSE_DOOR_Y + 0.35f)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(Palette.Accent).copy(alpha = 0.32f), Color.Transparent),
+            center = Offset(doorScreenX, doorScreenY),
+            radius = vp.unitPx * 1.15f,
+        ),
+        radius = vp.unitPx * 1.15f,
+        center = Offset(doorScreenX, doorScreenY),
     )
 
-    // 4. Edit-mode grid overlay
+    // 2. Edit-mode floor grid overlay (strictly aligned with the painted wooden floor)
     if (editMode) {
-        val gridColor = Color.White.copy(alpha = 0.18f)
-        for (tx in 0..snapshot.gridWidth) {
-            val px = ox + tx * tilePx
-            drawLine(gridColor, Offset(px, oy + wallH), Offset(px, oy + mapH), strokeWidth = 1f)
+        val gridColor = Color.White.copy(alpha = 0.22f)
+        for (tx in 0..vp.gridWidth) {
+            val px = vp.tileXToScreen(tx.toFloat())
+            drawLine(gridColor, Offset(px, vp.floorTop), Offset(px, vp.floorTop + vp.floorH), strokeWidth = 1f)
         }
-        for (ty in snapshot.wallRows..snapshot.gridHeight) {
-            val py = oy + ty * tilePx
-            drawLine(gridColor, Offset(ox, py), Offset(ox + mapW, py), strokeWidth = 1f)
+        for (ty in vp.minWalkableRow..snapshot.gridHeight) {
+            val py = vp.tileYToScreen(ty.toFloat())
+            drawLine(gridColor, Offset(vp.floorLeft, py), Offset(vp.floorLeft + vp.floorW, py), strokeWidth = 1f)
         }
+        // Highlight protected doorway tiles near the left door
         drawRect(
-            color = Color(Palette.Warning).copy(alpha = 0.22f),
-            topLeft = Offset(doorX, doorY),
-            size = Size(tilePx * 2f, tilePx),
+            color = Color(Palette.Warning).copy(alpha = 0.24f),
+            topLeft = Offset(vp.tileXToScreen(HomesteadCatalog.HOUSE_DOOR_X.toFloat()), vp.tileYToScreen(HomesteadCatalog.HOUSE_DOOR_Y.toFloat())),
+            size = Size(vp.tileStepX * 2f, vp.tileStepY),
         )
         if (placingKind != null) {
             drawRect(
-                color = Color(Palette.Secondary).copy(alpha = 0.10f),
-                topLeft = Offset(ox, oy + wallH),
-                size = Size(mapW, (snapshot.gridHeight - snapshot.wallRows) * tilePx),
+                color = Color(Palette.Secondary).copy(alpha = 0.08f),
+                topLeft = Offset(vp.floorLeft, vp.floorTop),
+                size = Size(vp.floorW, vp.floorH),
             )
         }
     }
 
-    // 5. Walkable decor layer (rugs)
-    for (item in snapshot.placedFurniture) {
-        if (!item.kind.walkable) continue
-        val beingDragged = dragPreview?.instanceId == item.instanceId
-        drawPlacedFurniture(
-            layout = layout,
-            item = item,
-            bmp = bitmaps[item.kind.assetFile],
-            selected = editMode && item.instanceId == selectedPlacedId && !beingDragged,
-            alpha = if (beingDragged) 0.30f else 1f,
+    // 3. Walkable floor decor layer (rugs)
+    val rugs = snapshot.placedFurniture.filter { it.kind.walkable && it.instanceId != dragPreview?.instanceId }
+    for (rug in rugs) {
+        drawDioramaFurniture(
+            vp = vp,
+            item = rug,
+            bmp = bitmaps[rug.kind.assetFile],
+            selected = editMode && rug.instanceId == selectedPlacedId,
         )
     }
 
-    // 6. Y-sorted solid furniture + heroine (if sleeping in a placed bed, render tucked-in bed sprite & hide standing heroine)
-    val solidItems = snapshot.placedFurniture.filter { !it.kind.walkable }
+    // 4. Depth-sorted solid furniture + heroine
     val sleepingBed = if (isSleeping && !editMode) {
-        solidItems.firstOrNull { it.kind == FurnitureKind.Bed }
+        snapshot.placedFurniture.firstOrNull { it.kind == FurnitureKind.Bed }
     } else {
         null
     }
+    val solids = snapshot.placedFurniture.filter { !it.kind.walkable && it.instanceId != dragPreview?.instanceId }
     val heroSortY = snapshot.playerY
-    val sortedBehind = solidItems.filter { (it.tileY + it.kind.heightTiles) <= heroSortY }.sortedBy { it.tileY + it.kind.heightTiles }
-    val sortedFront = solidItems.filter { (it.tileY + it.kind.heightTiles) > heroSortY }.sortedBy { it.tileY + it.kind.heightTiles }
+    val behindHero = solids.filter { (it.tileY + it.kind.heightTiles) <= heroSortY }.sortedBy { it.tileY + it.kind.heightTiles }
+    val inFrontOfHero = solids.filter { (it.tileY + it.kind.heightTiles) > heroSortY }.sortedBy { it.tileY + it.kind.heightTiles }
 
-    fun bitmapFor(item: PlacedFurniture): Bitmap? =
-        if (sleepingBed != null && item.instanceId == sleepingBed.instanceId) {
-            bitmaps[bedSleepAsset] ?: bitmaps[item.kind.assetFile]
-        } else {
-            bitmaps[item.kind.assetFile]
-        }
-
-    for (item in sortedBehind) {
-        val beingDragged = dragPreview?.instanceId == item.instanceId
-        drawPlacedFurniture(
-            layout = layout,
-            item = item,
-            bmp = bitmapFor(item),
-            selected = editMode && item.instanceId == selectedPlacedId && !beingDragged,
-            alpha = if (beingDragged) 0.30f else 1f,
-        )
+    for (item in behindHero) {
+        val useSleep = sleepingBed != null && item.instanceId == sleepingBed.instanceId
+        val sprite = if (useSleep) bitmaps[bedSleepAsset] ?: bitmaps[item.kind.assetFile] else bitmaps[item.kind.assetFile]
+        drawDioramaFurniture(vp, item, sprite, selected = editMode && item.instanceId == selectedPlacedId)
     }
     if (sleepingBed == null) {
-        drawHeroine(layout, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
+        drawDioramaHeroine(vp, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
     }
-    for (item in sortedFront) {
-        val beingDragged = dragPreview?.instanceId == item.instanceId
-        drawPlacedFurniture(
-            layout = layout,
-            item = item,
-            bmp = bitmapFor(item),
-            selected = editMode && item.instanceId == selectedPlacedId && !beingDragged,
-            alpha = if (beingDragged) 0.30f else 1f,
-        )
-    }
-    if (sleepingBed != null) {
-        // Gentle glowing dream bubbles floating above the pillow while tucked in bed
-        val bx = ox + (sleepingBed.tileX + 0.85f) * tilePx
-        val by = oy + (sleepingBed.tileY + 0.15f) * tilePx
-        val phase = ((System.nanoTime() / 1_000_000_000.0) % 2.4).toFloat() / 2.4f
-        for (i in 0..2) {
-            val p = (phase + i * 0.33f) % 1f
-            val alpha = (sin(p * kotlin.math.PI).toFloat() * 0.78f).coerceIn(0f, 1f)
-            val r = tilePx * (0.07f + p * 0.08f)
-            val dx = sin((p * 2f + i) * kotlin.math.PI).toFloat() * tilePx * 0.14f
-            val dy = -p * tilePx * 0.85f
-            drawCircle(
-                color = Color(0xFFE7D6FFL).copy(alpha = alpha),
-                radius = r,
-                center = Offset(bx + dx, by + dy),
-            )
-        }
+    for (item in inFrontOfHero) {
+        val useSleep = sleepingBed != null && item.instanceId == sleepingBed.instanceId
+        val sprite = if (useSleep) bitmaps[bedSleepAsset] ?: bitmaps[item.kind.assetFile] else bitmaps[item.kind.assetFile]
+        drawDioramaFurniture(vp, item, sprite, selected = editMode && item.instanceId == selectedPlacedId)
     }
 
-    // 7. Live drag-and-drop ghost preview on top with GREEN / RED validity border
+    // 5. Live drag-and-drop ghost preview
     if (editMode && dragPreview != null) {
-        val ghostItem = PlacedFurniture(
-            instanceId = dragPreview.instanceId,
-            kind = dragPreview.kind,
-            tileX = dragPreview.tileX,
-            tileY = dragPreview.tileY,
+        val ghostLeft = vp.tileXToScreen(dragPreview.tileX.toFloat())
+        val ghostTop = vp.tileYToScreen(dragPreview.tileY.toFloat())
+        val ghostW = dragPreview.kind.widthTiles * vp.tileStepX
+        val ghostH = dragPreview.kind.heightTiles * vp.tileStepY
+        val tint = if (dragPreview.valid) Color(Palette.Secondary) else Color(Palette.Danger)
+        drawRoundRect(tint.copy(alpha = 0.28f), Offset(ghostLeft, ghostTop), Size(ghostW, ghostH), CornerRadius(8f))
+        drawRoundRect(tint, Offset(ghostLeft, ghostTop), Size(ghostW, ghostH), CornerRadius(8f), style = Stroke(3f))
+        drawDioramaFurniture(
+            vp = vp,
+            item = PlacedFurniture(dragPreview.instanceId, dragPreview.kind, dragPreview.tileX, dragPreview.tileY),
+            bmp = bitmaps[dragPreview.kind.assetFile],
+            selected = false,
+            alpha = if (dragPreview.valid) 0.90f else 0.55f,
         )
-        val tint = Color(if (dragPreview.valid) Palette.Secondary else Palette.Danger)
-        val left = ox + dragPreview.tileX * tilePx
-        val top = oy + dragPreview.tileY * tilePx
-        val bw = dragPreview.kind.widthTiles * tilePx
-        val bh = dragPreview.kind.heightTiles * tilePx
-        drawRoundRect(tint.copy(alpha = 0.28f), Offset(left, top), Size(bw, bh), CornerRadius(6f))
-        drawPlacedFurniture(layout, ghostItem, bitmaps[dragPreview.kind.assetFile], selected = false, alpha = 0.85f)
-        drawRoundRect(tint, Offset(left, top), Size(bw, bh), CornerRadius(6f), style = Stroke(width = 3.5f))
+    }
+
+    // 6. Soft evening/night interior lighting tint
+    val timeTint = when (hour) {
+        in 17..20 -> Color(0xFFE08AA8L).copy(alpha = 0.11f)
+        in 21..23, in 0..5 -> Color(0xFF141B3CL).copy(alpha = 0.28f)
+        else -> Color.Transparent
+    }
+    if (timeTint.alpha > 0f) {
+        drawRect(timeTint, Offset(vp.stageLeft, vp.stageTop), Size(vp.stageW, vp.stageH))
     }
 }
 
-private fun DrawScope.drawYardExterior(
-    layout: CameraLayout,
+private fun DrawScope.drawDioramaYard(
+    vp: DioramaViewport,
     snapshot: HomesteadSnapshot,
     hour: Int,
     bitmaps: Map<String, Bitmap>,
     heroIdleFrames: List<String>,
     heroWalkFrames: List<String>,
 ) {
-    val tilePx = layout.tilePx
-    val ox = layout.originX
-    val oy = layout.originY
-    val mapW = snapshot.gridWidth * tilePx
-    val mapH = snapshot.gridHeight * tilePx
-    val dioramaYardImg = bitmaps[HomesteadCatalog.DIORAMA_YARD_ASSET]?.asImageBitmap()
-    if (dioramaYardImg != null) {
-        // 1. Full 2.5D anime cottage & garden yard diorama backdrop
+    // 1. Full 16:9 2.5D cottage & garden yard diorama backdrop
+    val yardImg = bitmaps[HomesteadCatalog.DIORAMA_YARD_ASSET]?.asImageBitmap()
+    if (yardImg != null) {
         drawImage(
-            image = dioramaYardImg,
-            dstOffset = IntOffset(ox.roundToInt(), oy.roundToInt()),
-            dstSize = IntSize(mapW.roundToInt(), mapH.roundToInt()),
+            image = yardImg,
+            dstOffset = IntOffset(vp.stageLeft.roundToInt(), vp.stageTop.roundToInt()),
+            dstSize = IntSize(vp.stageW.roundToInt(), vp.stageH.roundToInt()),
         )
-        // Draw heroine grounded on the meadow / cobblestone path
-        drawHeroine(layout, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
     } else {
-        val grassImg = bitmaps[HomesteadCatalog.YARD_GRASS_ASSET]?.asImageBitmap()
-        val tileIntSize = IntSize(tilePx.roundToInt() + 1, tilePx.roundToInt() + 1)
-        for (ty in 0 until snapshot.gridHeight) {
-            val py = oy + ty * tilePx
-            for (tx in 0 until snapshot.gridWidth) {
-                val px = ox + tx * tilePx
-                if (grassImg != null) {
-                    drawImage(grassImg, dstOffset = IntOffset(px.roundToInt(), py.roundToInt()), dstSize = tileIntSize)
-                } else {
-                    drawRect(
-                        color = Color(0xFF4E7C48L),
-                        topLeft = Offset(px, py),
-                        size = Size(tilePx + 1f, tilePx + 1f),
-                    )
-                }
-            }
-        }
-        drawYardWildflowers(layout, snapshot.gridWidth, snapshot.gridHeight)
-        drawYardCobblestonePath(layout)
-        drawYardWoodenFence(ox, oy, mapW, mapH, tilePx, snapshot.gridWidth, snapshot.gridHeight)
-        val heroSortY = snapshot.playerY
-        val behind = snapshot.yardProps.filter { (it.tileY + it.heightTiles) <= heroSortY }.sortedBy { it.tileY + it.heightTiles }
-        val front = snapshot.yardProps.filter { (it.tileY + it.heightTiles) > heroSortY }.sortedBy { it.tileY + it.heightTiles }
-        for (prop in behind) drawYardProp(layout, prop, bitmaps[prop.assetFile])
-        drawHeroine(layout, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
-        for (prop in front) drawYardProp(layout, prop, bitmaps[prop.assetFile])
+        drawRect(Color(0xFF70B8FFL), Offset(vp.stageLeft, vp.stageTop), Size(vp.stageW, vp.stageH * 0.47f))
+        drawRect(Color(0xFF56A340L), Offset(vp.floorLeft, vp.floorTop), Size(vp.floorW, vp.floorH))
     }
 
-    // 6. Subtle time-of-day atmosphere + warm lantern glow at sunset/night
-    val isEveningOrNight = hour >= 17 || hour <= 6
+    // Subtle warm lantern glow right at the cottage wooden door steps on the left
+    val doorX = vp.tileXToScreen(HomesteadCatalog.YARD_DOOR_X + 0.2f)
+    val doorY = vp.tileYToScreen(HomesteadCatalog.YARD_DOOR_Y + 0.1f)
+    val glowAlpha = if (hour >= 17 || hour <= 6) 0.36f else 0.18f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFFFFD478L).copy(alpha = glowAlpha), Color.Transparent),
+            center = Offset(doorX, doorY),
+            radius = vp.unitPx * 1.4f,
+        ),
+        radius = vp.unitPx * 1.4f,
+        center = Offset(doorX, doorY),
+    )
+
+    // 2. Interactive mailbox prop (depth-sorted with heroine on the green meadow)
+    val mailbox = snapshot.yardProps.firstOrNull { it.action == FurnitureAction.Mailbox }
+    val heroSortY = snapshot.playerY
+    if (mailbox != null && (mailbox.tileY + mailbox.heightTiles) <= heroSortY) {
+        drawDioramaYardProp(vp, mailbox, bitmaps[mailbox.assetFile])
+    }
+    drawDioramaHeroine(vp, snapshot, bitmaps, heroIdleFrames, heroWalkFrames)
+    if (mailbox != null && (mailbox.tileY + mailbox.heightTiles) > heroSortY) {
+        drawDioramaYardProp(vp, mailbox, bitmaps[mailbox.assetFile])
+    }
+
+    // 3. Time-of-day outdoor atmosphere
     val tint = when (hour) {
         in 6..9 -> Color(0xFFFFD89EL).copy(alpha = 0.08f)
-        in 17..20 -> Color(0xFFE08AA8L).copy(alpha = 0.14f)
+        in 17..20 -> Color(0xFFE08AA8L).copy(alpha = 0.15f)
         in 21..23, in 0..5 -> Color(0xFF141B3CL).copy(alpha = 0.34f)
         else -> Color.Transparent
     }
     if (tint.alpha > 0f) {
-        drawRect(color = tint, topLeft = Offset(ox, oy), size = Size(mapW, mapH))
-    }
-    if (isEveningOrNight) {
-        val glowAlpha = if (hour in 21..23 || hour in 0..5) 0.28f else 0.16f
-        val doorCenter = Offset(ox + 7.0f * tilePx, oy + 4.15f * tilePx)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFFFD478L).copy(alpha = glowAlpha), Color.Transparent),
-                center = doorCenter,
-                radius = tilePx * 2.1f,
-            ),
-            radius = tilePx * 2.1f,
-            center = doorCenter,
-        )
+        drawRect(tint, Offset(vp.stageLeft, vp.stageTop), Size(vp.stageW, vp.stageH))
     }
 }
 
-private fun DrawScope.drawYardWildflowers(layout: CameraLayout, gridW: Int, gridH: Int) {
-    val tilePx = layout.tilePx
-    val ox = layout.originX
-    val oy = layout.originY
-    val petalPalette = listOf(
-        Color(0xFFFFF3D4L),
-        Color(0xFFE7C6FFL),
-        Color(0xFFFFD67AL),
-        Color(0xFFFFC1D8L),
-    )
-    for (ty in 1 until gridH - 1) {
-        for (tx in 1 until gridW - 1) {
-            if (HomesteadCatalog.isYardPathTile(tx, ty)) continue
-            if (tx in 5..8 && ty in 1..3) continue
-            val h = ((tx * 73856093) xor (ty * 19349663)) and 0x7FFFFFFF
-            if (h % 5 != 0) continue
-            val cx = ox + (tx + 0.28f + ((h shr 3) % 45) / 100f) * tilePx
-            val cy = oy + (ty + 0.28f + ((h shr 9) % 45) / 100f) * tilePx
-            // Delicate wildflower cluster with tiny soft leaf dots underneath
-            val leaf = Color(0xFF345E32L).copy(alpha = 0.72f)
-            val r = (tilePx * 0.048f).coerceAtLeast(2.2f)
-            drawCircle(leaf, radius = r * 1.15f, center = Offset(cx - r * 1.1f, cy + r * 0.6f))
-            drawCircle(leaf, radius = r * 1.05f, center = Offset(cx + r * 0.9f, cy + r * 0.8f))
-            val petal = petalPalette[(h shr 14) % petalPalette.size]
-            drawCircle(petal, radius = r, center = Offset(cx - r * 1.3f, cy - r * 0.4f))
-            drawCircle(petal, radius = r * 0.85f, center = Offset(cx + r * 1.1f, cy + r * 0.2f))
-            drawCircle(Color(0xFFFFE078L), radius = r * 0.45f, center = Offset(cx - r * 1.3f, cy - r * 0.4f))
-        }
-    }
-}
-
-private fun DrawScope.drawYardCobblestonePath(layout: CameraLayout) {
-    val tilePx = layout.tilePx
-    val ox = layout.originX
-    val oy = layout.originY
-
-    // Soft grassy-earth outer border & warm sandy-gravel walkway bed from cottage steps to open gate
-    val mainX = ox + 6.12f * tilePx
-    val mainY = oy + 3.96f * tilePx
-    val mainW = 1.76f * tilePx
-    val mainH = 7.94f * tilePx
-    drawRoundRect(
-        color = Color(0xFF3A5E35L).copy(alpha = 0.58f),
-        topLeft = Offset(mainX - 4f, mainY - 2f),
-        size = Size(mainW + 8f, mainH + 4f),
-        cornerRadius = CornerRadius(tilePx * 0.40f),
-    )
-    drawRoundRect(
-        color = Color(0xFFC5B089L),
-        topLeft = Offset(mainX, mainY),
-        size = Size(mainW, mainH),
-        cornerRadius = CornerRadius(tilePx * 0.34f),
-    )
-
-    // Warm individual rounded flagstones along the path
-    val stoneLight = Color(0xFFDFD1B5L)
-    val stoneMid = Color(0xFFD2C1A2L)
-    val stoneShadow = Color(0xFF8B785DL).copy(alpha = 0.55f)
-    for (row in 0..13) {
-        val py = oy + (4.16f + row * 0.54f) * tilePx
-        val even = (row % 2 == 0)
-        val offset = if (even) 0.12f else 0.04f
-        val leftStoneX = ox + (6.22f + offset) * tilePx
-        val rightStoneX = ox + (7.02f - offset * 0.45f) * tilePx
-        val sw1 = tilePx * (if (even) 0.64f else 0.56f)
-        val sw2 = tilePx * (if (even) 0.56f else 0.66f)
-        val sh = tilePx * 0.36f
-        val cr = CornerRadius(tilePx * 0.14f)
-        drawRoundRect(stoneShadow, Offset(leftStoneX, py + 2.5f), Size(sw1, sh), cr)
-        drawRoundRect(if (even) stoneLight else stoneMid, Offset(leftStoneX, py), Size(sw1, sh), cr)
-        drawRoundRect(stoneShadow, Offset(rightStoneX, py + 2.5f), Size(sw2, sh), cr)
-        drawRoundRect(if (even) stoneMid else stoneLight, Offset(rightStoneX, py), Size(sw2, sh), cr)
-    }
-
-    // Organic stepping stones directly on the grass leading from the main walkway to the mailbox
-    val crSmall = CornerRadius(tilePx * 0.14f)
-    drawRoundRect(stoneShadow, Offset(ox + 8.02f * tilePx, oy + 5.44f * tilePx + 2.5f), Size(tilePx * 0.44f, tilePx * 0.32f), crSmall)
-    drawRoundRect(stoneLight, Offset(ox + 8.02f * tilePx, oy + 5.44f * tilePx), Size(tilePx * 0.44f, tilePx * 0.32f), crSmall)
-    drawRoundRect(stoneShadow, Offset(ox + 8.54f * tilePx, oy + 5.56f * tilePx + 2.5f), Size(tilePx * 0.38f, tilePx * 0.28f), crSmall)
-    drawRoundRect(stoneMid, Offset(ox + 8.54f * tilePx, oy + 5.56f * tilePx), Size(tilePx * 0.38f, tilePx * 0.28f), crSmall)
-}
-
-private fun DrawScope.drawYardWoodenFence(
-    ox: Float,
-    oy: Float,
-    mapW: Float,
-    mapH: Float,
-    tilePx: Float,
-    gridW: Int,
-    gridH: Int,
-) {
-    val woodDark = Color(0xFF4A301EL)
-    val woodMid = Color(0xFF8C5B38L)
-    val woodLight = Color(0xFFB37B4EL)
-    val shadow = Color.Black.copy(alpha = 0.26f)
-    val pad = tilePx * 0.12f
-    val postW = (tilePx * 0.16f).coerceAtLeast(6f)
-    val postH = (tilePx * 0.34f).coerceAtLeast(12f)
-    val railH = (tilePx * 0.08f).coerceAtLeast(3.5f)
-
-    // Top fence rails & posts
-    drawRect(shadow, Offset(ox + pad, oy + pad + railH * 2.2f), Size(mapW - pad * 2f, railH * 1.2f))
-    drawRect(woodMid, Offset(ox + pad, oy + pad), Size(mapW - pad * 2f, railH))
-    drawRect(woodMid, Offset(ox + pad, oy + pad + railH * 1.5f), Size(mapW - pad * 2f, railH))
-    for (tx in 0..gridW) {
-        val px = ox + (tx * tilePx).coerceIn(pad, mapW - pad - postW)
-        drawRoundRect(woodDark, Offset(px - 1f, oy + pad - 3f), Size(postW + 2f, postH + 2f), CornerRadius(3f))
-        drawRoundRect(woodLight, Offset(px, oy + pad - 2f), Size(postW, postH), CornerRadius(2.5f))
-    }
-
-    // Bottom fence rails & posts with OPEN front gate at tx = 6..7 (6.0..8.0)
-    val botY = oy + mapH - pad - postH * 0.55f
-    val leftSegW = 6.0f * tilePx - pad
-    val rightSegX = ox + 8.0f * tilePx
-    val rightSegW = mapW - 8.0f * tilePx - pad
-    drawRect(woodMid, Offset(ox + pad, botY), Size(leftSegW, railH))
-    drawRect(woodMid, Offset(ox + pad, botY + railH * 1.4f), Size(leftSegW, railH))
-    drawRect(woodMid, Offset(rightSegX, botY), Size(rightSegW, railH))
-    drawRect(woodMid, Offset(rightSegX, botY + railH * 1.4f), Size(rightSegW, railH))
-    for (tx in 0..gridW) {
-        if (tx == 7) continue // Open gate center
-        val px = ox + (tx * tilePx).coerceIn(pad, mapW - pad - postW)
-        val isGatePost = (tx == 6 || tx == 8)
-        val h = if (isGatePost) postH * 1.18f else postH
-        val yTop = botY - (h - postH) - 2f
-        drawRoundRect(woodDark, Offset(px - 1f, yTop - 1f), Size(postW + 2f, h + 2f), CornerRadius(3f))
-        drawRoundRect(woodLight, Offset(px, yTop), Size(postW, h), CornerRadius(2.5f))
-    }
-
-    // Left & Right side fence rails & posts
-    val sideRailW = (tilePx * 0.10f).coerceAtLeast(4f)
-    drawRect(woodMid, Offset(ox + pad + postW * 0.25f, oy + pad), Size(sideRailW, mapH - pad * 2f))
-    drawRect(woodMid, Offset(ox + mapW - pad - postW * 0.75f, oy + pad), Size(sideRailW, mapH - pad * 2f))
-    for (ty in 1 until gridH) {
-        val py = oy + ty * tilePx - postH * 0.4f
-        drawRoundRect(woodDark, Offset(ox + pad - 1f, py - 1f), Size(postW + 2f, postH + 2f), CornerRadius(3f))
-        drawRoundRect(woodLight, Offset(ox + pad, py), Size(postW, postH), CornerRadius(2.5f))
-        drawRoundRect(woodDark, Offset(ox + mapW - pad - postW - 1f, py - 1f), Size(postW + 2f, postH + 2f), CornerRadius(3f))
-        drawRoundRect(woodLight, Offset(ox + mapW - pad - postW, py), Size(postW, postH), CornerRadius(2.5f))
-    }
-}
-
-private fun DrawScope.drawPlacedFurniture(
-    layout: CameraLayout,
+private fun DrawScope.drawDioramaFurniture(
+    vp: DioramaViewport,
     item: PlacedFurniture,
     bmp: Bitmap?,
     selected: Boolean,
     alpha: Float = 1f,
 ) {
-    val tilePx = layout.tilePx
-    val left = layout.originX + item.tileX * tilePx
-    val top = layout.originY + item.tileY * tilePx
-    val boxW = item.kind.widthTiles * tilePx
-    val boxH = item.kind.heightTiles * tilePx
+    val left = vp.tileXToScreen(item.tileX.toFloat())
+    val top = vp.tileYToScreen(item.tileY.toFloat())
+    val boxW = item.kind.widthTiles * vp.tileStepX
+    val boxH = item.kind.heightTiles * vp.tileStepY
     val cx = left + boxW * 0.5f
-    val bottomY = top + boxH
+    val baseY = top + boxH
+    val depthScale = vp.depthScaleAt(item.tileY + item.kind.heightTiles * 0.5f)
 
-    if (!item.kind.walkable) {
-        drawOval(
-            color = Color.Black.copy(alpha = 0.26f * alpha),
-            topLeft = Offset(left + boxW * 0.08f, bottomY - tilePx * 0.26f),
-            size = Size(boxW * 0.84f, tilePx * 0.32f),
-        )
-    }
-
-    if (bmp != null) {
-        val targetH = (maxOf(boxW, boxH) * item.kind.visualScale).roundToInt().coerceAtLeast(24)
-        val aspect = bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
-        val targetW = (targetH * aspect).roundToInt().coerceAtLeast(24)
-        val drawX = (cx - targetW * 0.5f).roundToInt()
-        val drawY = (bottomY - targetH + tilePx * 0.08f).roundToInt()
-        drawImage(
-            image = bmp.asImageBitmap(),
-            dstOffset = IntOffset(drawX, drawY),
-            dstSize = IntSize(targetW, targetH),
-            alpha = alpha,
-        )
+    if (item.kind.walkable) {
+        // Rugs lie flat on the floor footprint
+        if (bmp != null) {
+            drawImage(
+                image = bmp.asImageBitmap(),
+                dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+                dstSize = IntSize(boxW.roundToInt().coerceAtLeast(24), boxH.roundToInt().coerceAtLeast(20)),
+                alpha = alpha,
+            )
+        }
     } else {
-        drawRoundRect(
-            color = Color(Palette.SurfaceVariant).copy(alpha = alpha),
-            topLeft = Offset(left + 4f, top + 4f),
-            size = Size(boxW - 8f, boxH - 8f),
-            cornerRadius = CornerRadius(8f),
+        // Soft grounded contact shadow right under furniture base
+        drawOval(
+            color = Color.Black.copy(alpha = 0.28f * alpha),
+            topLeft = Offset(cx - boxW * 0.44f, baseY - vp.tileStepY * 0.16f),
+            size = Size(boxW * 0.88f, vp.tileStepY * 0.30f),
         )
+        if (bmp != null && bmp.height > 0) {
+            val baseHeight = (vp.unitPx * item.kind.widthTiles.coerceAtLeast(1) * 0.85f * item.kind.visualScale * depthScale)
+                .coerceIn(vp.unitPx * 1.15f, vp.stageH * 0.42f)
+            val aspect = bmp.width.toFloat() / bmp.height.toFloat()
+            val targetH = baseHeight.roundToInt().coerceAtLeast(28)
+            val targetW = (targetH * aspect).roundToInt().coerceAtLeast(28)
+            drawImage(
+                image = bmp.asImageBitmap(),
+                dstOffset = IntOffset((cx - targetW * 0.5f).roundToInt(), (baseY - targetH + vp.tileStepY * 0.08f).roundToInt()),
+                dstSize = IntSize(targetW, targetH),
+                alpha = alpha,
+            )
+        } else {
+            drawRoundRect(
+                color = Color(Palette.SurfaceVariant).copy(alpha = alpha),
+                topLeft = Offset(left + 4f, top + 4f),
+                size = Size(boxW - 8f, boxH - 8f),
+                cornerRadius = CornerRadius(8f),
+            )
+        }
     }
 
     if (selected) {
-        drawRoundRect(
-            color = Color(Palette.Primary).copy(alpha = 0.22f),
-            topLeft = Offset(left, top),
-            size = Size(boxW, boxH),
-            cornerRadius = CornerRadius(6f),
-        )
-        drawRoundRect(
-            color = Color(Palette.Primary),
-            topLeft = Offset(left, top),
-            size = Size(boxW, boxH),
-            cornerRadius = CornerRadius(6f),
-            style = Stroke(width = 3f),
-        )
+        drawRoundRect(Color(Palette.Primary).copy(alpha = 0.22f), Offset(left, top), Size(boxW, boxH), CornerRadius(6f))
+        drawRoundRect(Color(Palette.Primary), Offset(left, top), Size(boxW, boxH), CornerRadius(6f), style = Stroke(3f))
     }
 }
 
-private fun DrawScope.drawYardProp(
-    layout: CameraLayout,
+private fun DrawScope.drawDioramaYardProp(
+    vp: DioramaViewport,
     prop: YardProp,
     bmp: Bitmap?,
 ) {
-    val tilePx = layout.tilePx
-    val left = layout.originX + prop.tileX * tilePx
-    val top = layout.originY + prop.tileY * tilePx
-    val boxW = prop.widthTiles * tilePx
-    val boxH = prop.heightTiles * tilePx
-    val cx = left + boxW * 0.5f
-    val visualBaseY = top + boxH + prop.anchorYOffsetTiles * tilePx
-
-    val shadowW = if (prop.widthTiles >= 3) boxW * 0.88f else (boxW * 0.96f).coerceAtLeast(tilePx * 0.72f)
-    val shadowH = if (prop.widthTiles >= 3) tilePx * 0.42f else tilePx * 0.30f
+    val cx = vp.tileXToScreen(prop.tileX + prop.widthTiles * 0.5f)
+    val baseY = vp.tileYToScreen((prop.tileY + prop.heightTiles).toFloat())
+    val depthScale = vp.depthScaleAt(prop.tileY + prop.heightTiles * 0.5f)
+    val targetH = (vp.unitPx * 1.45f * depthScale).roundToInt().coerceAtLeast(32)
     drawOval(
-        color = Color.Black.copy(alpha = 0.28f),
-        topLeft = Offset(cx - shadowW * 0.5f, visualBaseY - shadowH * 0.68f),
-        size = Size(shadowW, shadowH),
+        color = Color.Black.copy(alpha = 0.30f),
+        topLeft = Offset(cx - targetH * 0.32f, baseY - targetH * 0.10f),
+        size = Size(targetH * 0.64f, targetH * 0.20f),
     )
-
-    if (bmp != null) {
-        val targetH = (maxOf(boxW, boxH) * prop.visualScale).roundToInt().coerceAtLeast(24)
-        val aspect = bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
+    if (bmp != null && bmp.height > 0) {
+        val aspect = bmp.width.toFloat() / bmp.height.toFloat()
         val targetW = (targetH * aspect).roundToInt().coerceAtLeast(24)
-        val drawX = (cx - targetW * 0.5f).roundToInt()
-        val drawY = (visualBaseY - targetH + tilePx * 0.06f).roundToInt()
         drawImage(
             image = bmp.asImageBitmap(),
-            dstOffset = IntOffset(drawX, drawY),
+            dstOffset = IntOffset((cx - targetW * 0.5f).roundToInt(), (baseY - targetH + 4).roundToInt()),
             dstSize = IntSize(targetW, targetH),
-        )
-    } else {
-        drawRoundRect(
-            color = Color(Palette.SurfaceVariant),
-            topLeft = Offset(left + 4f, top + 4f),
-            size = Size(boxW - 8f, boxH - 8f),
-            cornerRadius = CornerRadius(8f),
         )
     }
 }
 
-private fun DrawScope.drawHeroine(
-    layout: CameraLayout,
+private fun DrawScope.drawDioramaHeroine(
+    vp: DioramaViewport,
     snapshot: HomesteadSnapshot,
     bitmaps: Map<String, Bitmap>,
     heroIdleFrames: List<String>,
     heroWalkFrames: List<String>,
 ) {
-    val tilePx = layout.tilePx
-    val px = layout.originX + snapshot.playerX * tilePx
-    val py = layout.originY + snapshot.playerY * tilePx
-    val stepBob = if (snapshot.isMoving) abs(sin(snapshot.walkCycleSec * 10f)) * tilePx * 0.06f else 0f
+    val footX = vp.tileXToScreen(snapshot.playerX)
+    val footY = vp.tileYToScreen(snapshot.playerY)
+    val depthScale = vp.depthScaleAt(snapshot.playerY)
+    val drawH = (vp.stageH * 0.28f * depthScale).roundToInt().coerceIn(56, 260)
+    val stepBob = if (snapshot.isMoving) abs(sin(snapshot.walkCycleSec * 10f)) * drawH * 0.035f else 0f
 
+    // Grounded contact shadow directly at heroine's feet
     drawOval(
         color = Color.Black.copy(alpha = 0.36f),
-        topLeft = Offset(px - tilePx * 0.42f, py + tilePx * 0.12f),
-        size = Size(tilePx * 0.84f, tilePx * 0.28f),
+        topLeft = Offset(footX - drawH * 0.26f, footY - drawH * 0.07f),
+        size = Size(drawH * 0.52f, drawH * 0.15f),
     )
 
     val asset = if (snapshot.isMoving && heroWalkFrames.isNotEmpty()) {
@@ -915,18 +755,17 @@ private fun DrawScope.drawHeroine(
     }
     val bmp = bitmaps[asset] ?: heroIdleFrames.firstOrNull()?.let { bitmaps[it] }
     if (bmp != null && bmp.height > 0) {
-        val drawH = (tilePx * 1.75f).roundToInt().coerceAtLeast(32)
         val aspect = bmp.width.toFloat() / bmp.height.toFloat()
-        val drawW = (drawH * aspect).roundToInt().coerceAtLeast(24)
-        val center = Offset(px, py - drawH * 0.36f - stepBob)
-        scale(scaleX = if (snapshot.facingLeft) -1f else 1f, scaleY = 1f, pivot = center) {
+        val drawW = (drawH * aspect).roundToInt().coerceAtLeast(28)
+        // Sprite anchored cleanly by feet at (footX, footY)
+        scale(scaleX = if (snapshot.facingLeft) -1f else 1f, scaleY = 1f, pivot = Offset(footX, footY - drawH * 0.5f)) {
             drawImage(
                 image = bmp.asImageBitmap(),
-                dstOffset = IntOffset((center.x - drawW * 0.5f).roundToInt(), (center.y - drawH * 0.5f).roundToInt()),
+                dstOffset = IntOffset((footX - drawW * 0.5f).roundToInt(), (footY - drawH - stepBob).roundToInt()),
                 dstSize = IntSize(drawW, drawH),
             )
         }
     } else {
-        drawCircle(color = Color(Palette.Primary), radius = tilePx * 0.36f, center = Offset(px, py - tilePx * 0.3f))
+        drawCircle(Color(Palette.Primary), radius = drawH * 0.22f, center = Offset(footX, footY - drawH * 0.45f))
     }
 }

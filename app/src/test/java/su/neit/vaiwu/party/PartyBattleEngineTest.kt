@@ -218,4 +218,39 @@ class PartyBattleEngineTest {
         }
         assertTrue("Casting a skill should spawn a live VFX animation", engine.snapshot().vfxList.isNotEmpty())
     }
+
+    @Test
+    fun stageGeometryGroundsAllUnitsAndScalesBoldlyInPortraitAndLandscape() {
+        val portrait = computePartyStageGeometry(canvasW = 1080f, canvasH = 1200f)
+        val landscape = computePartyStageGeometry(canvasW = 2200f, canvasH = 720f)
+        val tightLandscape = computePartyStageGeometry(canvasW = 2200f, canvasH = 420f)
+
+        // Landscape characters must never shrink to tiny specks
+        assertTrue("Landscape unitH (${landscape.unitH}) must be bold (>= 200px)", landscape.unitH >= 200f)
+        assertTrue("Portrait unitH (${portrait.unitH}) must be bold (>= 200px)", portrait.unitH >= 200f)
+
+        for ((label, geom, w) in listOf(
+            Triple("portrait", portrait, 1080f),
+            Triple("landscape", landscape, 2200f),
+            Triple("tightLandscape", tightLandscape, 2200f),
+        )) {
+            val bgFloorTop = geom.bgTop + geom.bgH * 0.65f
+            for (slot in 0..2) {
+                val hFoot = heroSlotFoot(slot, w, geom)
+                assertTrue(
+                    "$label hero slot $slot y=${hFoot.y} must stand on backdrop floor (>= $bgFloorTop)",
+                    hFoot.y >= bgFloorTop - 1f,
+                )
+                assertTrue(
+                    "$label hero slot $slot y=${hFoot.y} must stay inside floor [${geom.floorBackY}..${geom.floorFrontY}]",
+                    hFoot.y in geom.floorBackY..geom.floorFrontY,
+                )
+                val eFoot = enemySlotFoot(slot, 3, w, geom)
+                assertTrue(
+                    "$label enemy slot $slot y=${eFoot.y} must stand on backdrop floor (>= $bgFloorTop)",
+                    eFoot.y >= bgFloorTop - 1f,
+                )
+            }
+        }
+    }
 }
