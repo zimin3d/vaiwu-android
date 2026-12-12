@@ -208,7 +208,7 @@ class PartyBattleEngineTest {
             heroLevel = 3,
             seed = 7L,
         )
-        repeat(120) {
+        for (i in 0 until 120) {
             engine.step(0.05f)
             val ready = engine.readyHeroSlot()
             if (ready != null) {
