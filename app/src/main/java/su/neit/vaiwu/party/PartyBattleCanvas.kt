@@ -76,6 +76,7 @@ fun PartyBattleCanvas(
                 val frames = enemyFramesByKind[e.kind].orEmpty()
                 if (frames.isNotEmpty()) addAll(frames) else add(e.kind.assetFile)
             }
+            PartyVfxKind.entries.forEach { add(it.assetFile) }
         }.distinct()
     }
 
@@ -103,15 +104,17 @@ fun PartyBattleCanvas(
                     val w = size.width.toFloat().coerceAtLeast(1f)
                     val h = size.height.toFloat().coerceAtLeast(1f)
                     val hit = snap.enemies.minByOrNull { e ->
-                        val c = enemySlotCenter(e.slotIndex, snap.enemies.size, w, h)
-                        val dx = pos.x - c.x
-                        val dy = pos.y - c.y
+                        val f = enemySlotFoot(e.slotIndex, snap.enemies.size, w, h)
+                        val cy = f.y - minOf(w, h) * 0.14f
+                        val dx = pos.x - f.x
+                        val dy = pos.y - cy
                         dx * dx + dy * dy
                     }
                     if (hit != null) {
-                        val c = enemySlotCenter(hit.slotIndex, snap.enemies.size, w, h)
-                        val dx = pos.x - c.x
-                        val dy = pos.y - c.y
+                        val f = enemySlotFoot(hit.slotIndex, snap.enemies.size, w, h)
+                        val cy = f.y - minOf(w, h) * 0.14f
+                        val dx = pos.x - f.x
+                        val dy = pos.y - cy
                         val maxR = minOf(w, h) * 0.24f
                         if (dx * dx + dy * dy <= maxR * maxR) {
                             currentOnSelect(hit.id)
@@ -160,28 +163,29 @@ fun PartyBattleCanvas(
             )
         }
 
-        // 2. Enemies on the left side
-        val unitH = (minOf(w, h) * 0.26f).coerceIn(72f, 148f)
-        for (enemy in snapshot.enemies.sortedBy { it.slotIndex }) {
-            val basePos = enemySlotCenter(enemy.slotIndex, snapshot.enemies.size, w, h)
+        // 2. Enemies on the left side (grounded by feet & sorted by depth Y)
+        val unitH = (minOf(w, h) * 0.25f).coerceIn(68f, 140f)
+        for (enemy in snapshot.enemies.sortedBy { enemySlotFoot(it.slotIndex, snapshot.enemies.size, w, h).y }) {
+            val baseFoot = enemySlotFoot(enemy.slotIndex, snapshot.enemies.size, w, h)
+            val depthScale = enemySlotDepthScale(enemy.slotIndex, snapshot.enemies.size)
             val lungeX = if (enemy.attackAnim > 0f) sin((enemy.attackAnim / 0.28f) * PI).toFloat() * w * 0.06f else 0f
-            val pos = Offset(basePos.x + lungeX + shakeX, basePos.y + shakeY)
-            val spriteH = if (enemy.isBoss) unitH * 1.48f else unitH * 1.02f
+            val foot = Offset(baseFoot.x + lungeX + shakeX, baseFoot.y + shakeY)
+            val spriteH = (if (enemy.isBoss) unitH * 1.44f else unitH * 0.98f) * depthScale
 
-            // Ground shadow
+            // Grounded contact shadow right at the feet
             drawOval(
-                color = Color.Black.copy(alpha = 0.36f),
-                topLeft = Offset(pos.x - spriteH * 0.36f, pos.y + spriteH * 0.36f),
-                size = Size(spriteH * 0.72f, spriteH * 0.20f),
+                color = Color.Black.copy(alpha = 0.42f),
+                topLeft = Offset(foot.x - spriteH * 0.38f, foot.y - spriteH * 0.10f),
+                size = Size(spriteH * 0.76f, spriteH * 0.20f),
             )
 
             // Target reticle under selected enemy
             if (enemy.id == snapshot.selectedEnemyId) {
                 val pulse = 1f + 0.08f * sin(snapshot.elapsedSec * 7f)
                 drawOval(
-                    color = Color(Palette.Warning).copy(alpha = 0.85f),
-                    topLeft = Offset(pos.x - spriteH * 0.42f * pulse, pos.y + spriteH * 0.30f),
-                    size = Size(spriteH * 0.84f * pulse, spriteH * 0.28f),
+                    color = Color(Palette.Warning).copy(alpha = 0.88f),
+                    topLeft = Offset(foot.x - spriteH * 0.44f * pulse, foot.y - spriteH * 0.13f * pulse),
+                    size = Size(spriteH * 0.88f * pulse, spriteH * 0.26f * pulse),
                     style = Stroke(width = 3f),
                 )
             }
@@ -197,23 +201,23 @@ fun PartyBattleCanvas(
                 val aspect = bmp.width.toFloat() / bmp.height.toFloat()
                 val drawW = (spriteH * aspect).roundToInt().coerceAtLeast(32)
                 val drawH = spriteH.roundToInt().coerceAtLeast(32)
-                val bob = sin(snapshot.elapsedSec * 3.4f + enemy.slotIndex * 1.4f) * 4f
-                // Flip enemies horizontally to face right toward heroines
-                scale(scaleX = -1f, scaleY = 1f, pivot = pos) {
+                val bob = sin(snapshot.elapsedSec * 3.4f + enemy.slotIndex * 1.4f) * 3f
+                // Flip enemies horizontally to face right toward heroines, anchored at feet
+                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(foot.x, foot.y - drawH * 0.5f)) {
                     drawImage(
                         image = bmp.asImageBitmap(),
-                        dstOffset = IntOffset((pos.x - drawW * 0.5f).roundToInt(), (pos.y - drawH * 0.5f + bob).roundToInt()),
+                        dstOffset = IntOffset((foot.x - drawW * 0.5f).roundToInt(), (foot.y - drawH + bob).roundToInt()),
                         dstSize = IntSize(drawW, drawH),
                         alpha = if (enemy.hitFlash) 0.55f else 1f,
                     )
                 }
             }
 
-            // Enemy HP & ATB mini-bars
-            val barW = if (enemy.isBoss) spriteH * 0.95f else spriteH * 0.78f
-            val barTop = pos.y - spriteH * 0.56f
+            // Enemy HP & ATB mini-bars above head
+            val barW = if (enemy.isBoss) spriteH * 0.92f else spriteH * 0.78f
+            val barTop = foot.y - spriteH - 16f
             drawMiniBar(
-                left = pos.x - barW * 0.5f,
+                left = foot.x - barW * 0.5f,
                 top = barTop,
                 width = barW,
                 height = 7f,
@@ -221,7 +225,7 @@ fun PartyBattleCanvas(
                 fillColor = Color(Palette.Danger),
             )
             drawMiniBar(
-                left = pos.x - barW * 0.5f,
+                left = foot.x - barW * 0.5f,
                 top = barTop + 9f,
                 width = barW,
                 height = 4f,
@@ -230,34 +234,36 @@ fun PartyBattleCanvas(
             )
         }
 
-        // 3. Frontline 3 heroines on the right side (facing left)
-        for (hero in snapshot.frontline.sortedBy { it.slotIndex }) {
-            val basePos = heroSlotCenter(hero.slotIndex, w, h)
+        // 3. Frontline 3 heroines on the right side (grounded by feet & sorted by depth Y)
+        for (hero in snapshot.frontline.sortedBy { heroSlotFoot(it.slotIndex, w, h).y }) {
+            val baseFoot = heroSlotFoot(hero.slotIndex, w, h)
+            val depthScale = heroSlotDepthScale(hero.slotIndex)
             val lungeX = if (hero.attackAnim > 0f) -sin((hero.attackAnim / 0.28f) * PI).toFloat() * w * 0.065f else 0f
-            val pos = Offset(basePos.x + lungeX + shakeX, basePos.y + shakeY)
-            val spriteH = unitH * 1.15f
+            val foot = Offset(baseFoot.x + lungeX + shakeX, baseFoot.y + shakeY)
+            val spriteH = unitH * 1.12f * depthScale
 
+            // Grounded contact shadow right at the feet
             drawOval(
-                color = Color.Black.copy(alpha = 0.36f),
-                topLeft = Offset(pos.x - spriteH * 0.30f, pos.y + spriteH * 0.38f),
-                size = Size(spriteH * 0.60f, spriteH * 0.18f),
+                color = Color.Black.copy(alpha = 0.42f),
+                topLeft = Offset(foot.x - spriteH * 0.32f, foot.y - spriteH * 0.09f),
+                size = Size(spriteH * 0.64f, spriteH * 0.18f),
             )
 
             // Ready-to-act golden ring under active heroine
             if (hero.alive && hero.slotIndex == snapshot.activeHeroSlot) {
                 val pulse = 1f + 0.08f * sin(snapshot.elapsedSec * 8f)
                 drawOval(
-                    color = Color(Palette.Accent).copy(alpha = 0.90f),
-                    topLeft = Offset(pos.x - spriteH * 0.36f * pulse, pos.y + spriteH * 0.32f),
-                    size = Size(spriteH * 0.72f * pulse, spriteH * 0.24f),
+                    color = Color(Palette.Accent).copy(alpha = 0.92f),
+                    topLeft = Offset(foot.x - spriteH * 0.38f * pulse, foot.y - spriteH * 0.12f * pulse),
+                    size = Size(spriteH * 0.76f * pulse, spriteH * 0.24f * pulse),
                     style = Stroke(width = 3.5f),
                 )
             }
 
-            // Buff aura glow
+            // Buff aura glow centered on heroine body
             if (hero.alive && (hero.atkBuffSec > 0f || hero.defBuffSec > 0f)) {
                 val auraColor = if (hero.atkBuffSec > 0f) Color(0xFFFFB86CL) else Color(0xFF63B8FFL)
-                drawCircle(auraColor.copy(alpha = 0.16f), radius = spriteH * 0.44f, center = pos)
+                drawCircle(auraColor.copy(alpha = 0.16f), radius = spriteH * 0.44f, center = Offset(foot.x, foot.y - spriteH * 0.48f))
             }
 
             val heroAsset = when {
@@ -270,11 +276,11 @@ fun PartyBattleCanvas(
                 val aspect = bmp.width.toFloat() / bmp.height.toFloat()
                 val drawW = (spriteH * aspect).roundToInt().coerceAtLeast(32)
                 val drawH = spriteH.roundToInt().coerceAtLeast(32)
-                val bob = if (hero.alive) sin(snapshot.elapsedSec * 3.0f + hero.slotIndex * 1.2f) * 3f else 0f
-                scale(scaleX = -1f, scaleY = 1f, pivot = pos) {
+                val bob = if (hero.alive) sin(snapshot.elapsedSec * 3.0f + hero.slotIndex * 1.2f) * 2.5f else 0f
+                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(foot.x, foot.y - drawH * 0.5f)) {
                     drawImage(
                         image = bmp.asImageBitmap(),
-                        dstOffset = IntOffset((pos.x - drawW * 0.5f).roundToInt(), (pos.y - drawH * 0.5f + bob).roundToInt()),
+                        dstOffset = IntOffset((foot.x - drawW * 0.5f).roundToInt(), (foot.y - drawH + bob).roundToInt()),
                         dstSize = IntSize(drawW, drawH),
                         alpha = when {
                             !hero.alive -> 0.42f
@@ -286,21 +292,50 @@ fun PartyBattleCanvas(
             }
         }
 
+        // 3b. Animated Skill VFX Overlays
+        for (vfx in snapshot.vfxList) {
+            val vfxBmp = bitmaps[vfx.kind.assetFile]?.asImageBitmap() ?: continue
+            val anchor = if (vfx.isAoe) {
+                if (vfx.isHeroSide) Offset(w * 0.74f, h * 0.74f) else Offset(w * 0.25f, h * 0.74f)
+            } else {
+                val f = if (vfx.isHeroSide) {
+                    heroSlotFoot(vfx.slotIndex, w, h)
+                } else {
+                    enemySlotFoot(vfx.slotIndex, snapshot.enemies.size.coerceAtLeast(1), w, h)
+                }
+                Offset(f.x, f.y - unitH * 0.55f)
+            }
+            val baseSize = when {
+                vfx.isUltimate -> unitH * 2.5f
+                vfx.isAoe -> unitH * 2.0f
+                else -> unitH * 1.35f
+            }
+            val expand = 0.65f + vfx.progress * 0.65f
+            val drawSz = (baseSize * expand).roundToInt().coerceAtLeast(48)
+            val alpha = (1f - vfx.progress * vfx.progress).coerceIn(0f, 1f)
+            drawImage(
+                image = vfxBmp,
+                dstOffset = IntOffset((anchor.x - drawSz * 0.5f).roundToInt(), (anchor.y - drawSz * 0.5f).roundToInt()),
+                dstSize = IntSize(drawSz, drawSz),
+                alpha = alpha,
+            )
+        }
+
         // 4. Floating damage / WEAK! / heal text
         for (ft in snapshot.floatTexts) {
-            val anchor = if (ft.isHeroSide) {
-                heroSlotCenter(ft.slotIndex, w, h)
+            val foot = if (ft.isHeroSide) {
+                heroSlotFoot(ft.slotIndex, w, h)
             } else {
-                enemySlotCenter(ft.slotIndex, snapshot.enemies.size.coerceAtLeast(1), w, h)
+                enemySlotFoot(ft.slotIndex, snapshot.enemies.size.coerceAtLeast(1), w, h)
             }
-            val fy = anchor.y - unitH * 0.42f - ft.progress * 52f
+            val fy = foot.y - unitH * 0.95f - ft.progress * 52f
             val alpha = ((1f - ft.progress) * 255f).roundToInt().coerceIn(0, 255)
             textPaint.textSize = if (ft.isBig) 34f else 25f
             textPaint.color = android.graphics.Color.argb(alpha, 0, 0, 0)
-            drawContext.canvas.nativeCanvas.drawText(ft.text, anchor.x + 2f, fy + 2f, textPaint)
+            drawContext.canvas.nativeCanvas.drawText(ft.text, foot.x + 2f, fy + 2f, textPaint)
             val rgb = ft.colorArgb.toInt() and 0x00FFFFFF
             textPaint.color = (alpha shl 24) or rgb
-            drawContext.canvas.nativeCanvas.drawText(ft.text, anchor.x, fy, textPaint)
+            drawContext.canvas.nativeCanvas.drawText(ft.text, foot.x, fy, textPaint)
         }
 
         // 5. Dramatic Anime Ultimate Cut-In Banner
@@ -363,23 +398,39 @@ private fun DrawScope.drawMiniBar(
     )
 }
 
-private fun heroSlotCenter(slotIndex: Int, w: Float, h: Float): Offset = when (slotIndex) {
-    0 -> Offset(w * 0.74f, h * 0.48f)
-    1 -> Offset(w * 0.83f, h * 0.65f)
-    else -> Offset(w * 0.72f, h * 0.81f)
+private fun heroSlotFoot(slotIndex: Int, w: Float, h: Float): Offset = when (slotIndex) {
+    0 -> Offset(w * 0.68f, h * 0.76f)
+    1 -> Offset(w * 0.84f, h * 0.84f)
+    else -> Offset(w * 0.71f, h * 0.93f)
 }
 
-private fun enemySlotCenter(slotIndex: Int, enemyCount: Int, w: Float, h: Float): Offset {
-    if (enemyCount <= 1) return Offset(w * 0.27f, h * 0.64f)
+private fun heroSlotDepthScale(slotIndex: Int): Float = when (slotIndex) {
+    0 -> 0.90f
+    1 -> 1.00f
+    else -> 1.10f
+}
+
+private fun enemySlotFoot(slotIndex: Int, enemyCount: Int, w: Float, h: Float): Offset {
+    if (enemyCount <= 1) return Offset(w * 0.26f, h * 0.86f)
     if (enemyCount == 2) {
         return when (slotIndex) {
-            0 -> Offset(w * 0.24f, h * 0.54f)
-            else -> Offset(w * 0.30f, h * 0.76f)
+            0 -> Offset(w * 0.22f, h * 0.77f)
+            else -> Offset(w * 0.30f, h * 0.91f)
         }
     }
     return when (slotIndex) {
-        0 -> Offset(w * 0.24f, h * 0.48f)
-        1 -> Offset(w * 0.30f, h * 0.65f)
-        else -> Offset(w * 0.22f, h * 0.81f)
+        0 -> Offset(w * 0.20f, h * 0.76f)
+        1 -> Offset(w * 0.31f, h * 0.84f)
+        else -> Offset(w * 0.22f, h * 0.93f)
+    }
+}
+
+private fun enemySlotDepthScale(slotIndex: Int, enemyCount: Int): Float {
+    if (enemyCount <= 1) return 1.12f
+    if (enemyCount == 2) return if (slotIndex == 0) 0.92f else 1.06f
+    return when (slotIndex) {
+        0 -> 0.90f
+        1 -> 1.00f
+        else -> 1.10f
     }
 }

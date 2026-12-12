@@ -1044,4 +1044,12 @@
     <string name="party_weapon_scepter_seraph">Скипетр Серафима</string>
     <string name="party_weapon_shield_oak">Дубовый щит-молот</string>
     <string name="party_weapon_shield_titan">Бастион титана</string>
+
+    <string name="party_auto_squad_btn">Авто-отряд</string>
+    <string name="party_matchup_weak">Слабость: %1$s (+50%%)</string>
+    <string name="party_matchup_resist">Сопр.: %1$s (−25%%)</string>
+    <string name="party_frontline_header">Передовая (3)</string>
+    <string name="party_reserve_header">Резерв (2)</string>
+    <string name="party_counter_tag">★ +50%</string>
+    <string name="party_resist_tag">×0.75</string>
 </resources>

@@ -179,6 +179,27 @@ data class PartyFloatText(
     val isBig: Boolean = false,
 )
 
+/** Visual effect type spawned on the battlefield when a skill/attack hits. */
+enum class PartyVfxKind(val assetFile: String) {
+    Slash("party_vfx_slash.png"),
+    Fire("party_vfx_fire.png"),
+    Ice("party_vfx_ice.png"),
+    Light("party_vfx_light.png"),
+    Dark("party_vfx_dark.png"),
+    Heal("party_vfx_heal.png"),
+}
+
+/** Active animated skill VFX overlay on [PartyBattleCanvas]. */
+data class PartyVfxView(
+    val id: Int,
+    val kind: PartyVfxKind,
+    val isHeroSide: Boolean,
+    val slotIndex: Int,
+    val isAoe: Boolean,
+    val progress: Float,
+    val isUltimate: Boolean = false,
+)
+
 /** Active anime Ultimate cut-in banner overlay. */
 data class PartyCutInView(
     val characterId: Int,
@@ -222,6 +243,7 @@ data class PartyBattleSnapshot(
     val speedMultiplier: Int,
     val cutIn: PartyCutInView?,
     val floatTexts: List<PartyFloatText>,
+    val vfxList: List<PartyVfxView> = emptyList(),
     val screenShake: Float,
 )
 

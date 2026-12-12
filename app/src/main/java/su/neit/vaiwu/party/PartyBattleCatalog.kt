@@ -166,6 +166,20 @@ object PartyBattleCatalog {
         return preferred.distinct().take(MAX_PARTY_SIZE)
     }
 
+    /** Recommends an optimal 5-hero squad (`3 frontline + 2 reserve`) countering [stage]'s weakness. */
+    fun recommendedPartyForStage(stage: PartyStageKind): List<Int> {
+        val ranked = heroSpecs.sortedByDescending { spec ->
+            var score = when (spec.element) {
+                stage.weakness -> 100
+                stage.resistance -> -40
+                else -> 20
+            }
+            if (spec.skill2.effect == PartySkillEffect.PartyHeal) score += 25
+            score + spec.baseAtk
+        }
+        return ranked.map { it.characterId }.take(MAX_PARTY_SIZE)
+    }
+
     /** Wave enemy spawn definition. */
     data class WaveEnemySpec(
         val kind: SurvivalEnemyKind,

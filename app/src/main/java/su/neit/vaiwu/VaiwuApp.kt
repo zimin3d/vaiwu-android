@@ -413,6 +413,7 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                         canStart = canPlayGames(pet),
                                         onSelectStage = viewModel::selectPartyStage,
                                         onTogglePartyMember = viewModel::togglePartyMember,
+                                        onAutoParty = viewModel::autoSelectPartyForStage,
                                         onCraftWeapon = viewModel::craftPartyWeapon,
                                         onUpgradeWeapon = viewModel::upgradePartyWeapon,
                                         onEquipWeapon = viewModel::equipPartyWeapon,

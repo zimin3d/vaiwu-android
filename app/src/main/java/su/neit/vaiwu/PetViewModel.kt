@@ -1008,6 +1008,11 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         playSfx(Sfx.Tap)
     }
 
+    fun autoSelectPartyForStage() {
+        _selectedPartyIds.value = PartyBattleCatalog.recommendedPartyForStage(_selectedPartyStage.value)
+        playSfx(Sfx.PlayStart)
+    }
+
     /** Launches a real-time ATB Party Battle run with the selected 3+2 squad. */
     fun startPartyBattle(stage: PartyStageKind = _selectedPartyStage.value) {
         _selectedPartyStage.value = stage

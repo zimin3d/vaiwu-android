@@ -86,6 +86,7 @@ fun PartyBattleLobbyScreen(
     canStart: Boolean,
     onSelectStage: (PartyStageKind) -> Unit,
     onTogglePartyMember: (Int) -> Unit,
+    onAutoParty: () -> Unit = {},
     onCraftWeapon: (String) -> Unit,
     onUpgradeWeapon: (String) -> Unit,
     onEquipWeapon: (Int, String) -> Unit,
@@ -231,46 +232,192 @@ fun PartyBattleLobbyScreen(
             }
         }
 
-        // 3 + 2 Party Roster builder
+        // Stage Element Matchup Banner + Auto-Squad button
+        val weakColor = Color(elementColorArgb(selectedStage.weakness))
+        val resistColor = Color(elementColorArgb(selectedStage.resistance))
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = Color(Palette.SurfaceVariant),
+            border = BorderStroke(1.dp, weakColor.copy(alpha = 0.65f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = stringResource(R.string.party_roster_title, partyIds.size, PartyBattleCatalog.MAX_PARTY_SIZE),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = weakColor.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, weakColor),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.party_matchup_weak, stringResource(elementNameRes(selectedStage.weakness))),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = weakColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = resistColor.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, resistColor.copy(alpha = 0.65f)),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.party_matchup_resist, stringResource(elementNameRes(selectedStage.resistance))),
+                                fontSize = 10.sp,
+                                color = resistColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                Button(
+                    onClick = onAutoParty,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.party_auto_squad_btn),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+
+        // Frontline (3) Formation
         Text(
-            text = stringResource(R.string.party_roster_title, partyIds.size, PartyBattleCatalog.MAX_PARTY_SIZE),
-            style = MaterialTheme.typography.titleSmall,
+            text = stringResource(R.string.party_frontline_header),
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
+            color = VaiwuColors.accent,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (slot in 0 until PartyBattleCatalog.MAX_PARTY_SIZE) {
+            for (slot in 0 until PartyBattleCatalog.FRONTLINE_SIZE) {
                 val cid = partyIds.getOrNull(slot)
-                val isReserve = slot >= PartyBattleCatalog.FRONTLINE_SIZE
+                val spec = cid?.let { PartyBattleCatalog.heroSpec(it) }
+                val elemColor = spec?.let { Color(elementColorArgb(it.element)) } ?: Color(Palette.OutlineMuted)
+                val isCounter = spec != null && spec.element == selectedStage.weakness
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(74.dp)
+                        .height(104.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = cid != null) { cid?.let(onTogglePartyMember) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isCounter) elemColor.copy(alpha = 0.18f) else Color(Palette.SurfaceVariant),
+                    border = BorderStroke(if (isCounter) 2.dp else 1.dp, elemColor),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.party_slot_front, slot + 1),
+                                fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (spec != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = elemColor.copy(alpha = 0.25f),
+                                ) {
+                                    Text(
+                                        text = stringResource(elementNameRes(spec.element)),
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = elemColor,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        }
+                        val bmp = cid?.let { portraits[it] }
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(44.dp),
+                            )
+                        }
+                        Text(
+                            text = cid?.let { charNames.getOrElse(it) { "" } } ?: "—",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (isCounter) {
+                            Text(
+                                text = stringResource(R.string.party_counter_tag),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = VaiwuColors.accent,
+                            )
+                        } else if (spec != null) {
+                            Text(
+                                text = stringResource(spec.roleLabelRes),
+                                fontSize = 8.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Reserve (2) Formation
+        Text(
+            text = stringResource(R.string.party_reserve_header),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (slot in PartyBattleCatalog.FRONTLINE_SIZE until PartyBattleCatalog.MAX_PARTY_SIZE) {
+                val cid = partyIds.getOrNull(slot)
+                val spec = cid?.let { PartyBattleCatalog.heroSpec(it) }
+                val elemColor = spec?.let { Color(elementColorArgb(it.element)) } ?: Color(Palette.OutlineMuted)
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(54.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(enabled = cid != null) { cid?.let(onTogglePartyMember) },
                     shape = RoundedCornerShape(10.dp),
-                    color = if (isReserve) Color(Palette.Background) else Color(Palette.SurfaceVariant),
-                    border = BorderStroke(
-                        1.dp,
-                        if (cid != null) Color(elementColorArgb(PartyBattleCatalog.heroSpec(cid).element)) else Color(Palette.OutlineMuted),
-                    ),
+                    color = Color(Palette.Background),
+                    border = BorderStroke(1.dp, elemColor.copy(alpha = 0.75f)),
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(
-                            text = if (isReserve) {
-                                stringResource(R.string.party_slot_reserve, slot - 2)
-                            } else {
-                                stringResource(R.string.party_slot_front, slot + 1)
-                            },
-                            fontSize = 9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         val bmp = cid?.let { portraits[it] }
                         if (bmp != null) {
                             Image(
@@ -280,19 +427,29 @@ fun PartyBattleLobbyScreen(
                                 modifier = Modifier.size(34.dp),
                             )
                         }
-                        Text(
-                            text = cid?.let { charNames.getOrElse(it) { "" } } ?: "—",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = cid?.let { charNames.getOrElse(it) { "" } } ?: stringResource(R.string.party_slot_reserve, slot - 2),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (spec != null) {
+                                Text(
+                                    text = stringResource(elementNameRes(spec.element)),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = elemColor,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // All 8 selectable characters (2 rows of 4)
+        // All 8 selectable characters (2 rows of 4) with element pills & matchup badges
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PartyBattleCatalog.heroSpecs.chunked(4).forEach { rowSpecs ->
                 Row(
@@ -302,19 +459,40 @@ fun PartyBattleLobbyScreen(
                     for (spec in rowSpecs) {
                         val inParty = spec.characterId in partyIds
                         val elemColor = Color(elementColorArgb(spec.element))
+                        val isCounter = spec.element == selectedStage.weakness
+                        val isResisted = spec.element == selectedStage.resistance
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { onTogglePartyMember(spec.characterId) },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (inParty) elemColor.copy(alpha = 0.20f) else MaterialTheme.colorScheme.surface,
+                            color = if (inParty) elemColor.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(if (inParty) 2.dp else 1.dp, if (inParty) elemColor else MaterialTheme.colorScheme.outline),
                         ) {
                             Column(
-                                modifier = Modifier.padding(6.dp),
+                                modifier = Modifier.padding(5.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
+                                // Element pill at top of every hero card
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = elemColor.copy(alpha = 0.24f),
+                                ) {
+                                    Text(
+                                        text = when {
+                                            isCounter -> "${stringResource(elementNameRes(spec.element))} ★"
+                                            isResisted -> "${stringResource(elementNameRes(spec.element))} ↓"
+                                            else -> stringResource(elementNameRes(spec.element))
+                                        },
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = elemColor,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
                                 val bmp = portraits[spec.characterId]
                                 if (bmp != null) {
                                     Image(
@@ -333,8 +511,8 @@ fun PartyBattleLobbyScreen(
                                 )
                                 Text(
                                     text = stringResource(spec.roleLabelRes),
-                                    fontSize = 9.sp,
-                                    color = elemColor,
+                                    fontSize = 8.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -346,7 +524,7 @@ fun PartyBattleLobbyScreen(
                                         heroEq.level,
                                     ),
                                     fontSize = 8.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (isCounter) VaiwuColors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

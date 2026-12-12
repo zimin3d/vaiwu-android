@@ -190,4 +190,32 @@ class PartyBattleEngineTest {
         engine.step(0.1f)
         assertTrue(engine.snapshot().elapsedSec > beforePause.elapsedSec)
     }
+
+    @Test
+    fun recommendedPartyPrioritizesStageWeaknessAndSkillSpawnsVfx() {
+        val forestSquad = PartyBattleCatalog.recommendedPartyForStage(PartyStageKind.ForestAmbush)
+        assertEquals(PartyBattleCatalog.MAX_PARTY_SIZE, forestSquad.size)
+        val frontlineElements = forestSquad.take(PartyBattleCatalog.FRONTLINE_SIZE)
+            .map { PartyBattleCatalog.heroSpec(it).element }
+        assertTrue(
+            "ForestAmbush auto-squad should include Fire heroines countering weakness",
+            frontlineElements.contains(PartyStageKind.ForestAmbush.weakness),
+        )
+
+        val engine = PartyBattleEngine(
+            stage = PartyStageKind.ForestAmbush,
+            partyCharacterIds = forestSquad,
+            heroLevel = 3,
+            seed = 7L,
+        )
+        repeat(120) {
+            engine.step(0.05f)
+            val ready = engine.readyHeroSlot()
+            if (ready != null) {
+                engine.triggerAction(ready, PartyActionSlot.Skill1)
+                break
+            }
+        }
+        assertTrue("Casting a skill should spawn a live VFX animation", engine.snapshot().vfxList.isNotEmpty())
+    }
 }

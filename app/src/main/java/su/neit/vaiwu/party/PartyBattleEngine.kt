@@ -74,6 +74,17 @@ class PartyBattleEngine(
         val isBig: Boolean = false,
     )
 
+    private data class VfxState(
+        val id: Int,
+        val kind: PartyVfxKind,
+        val isHeroSide: Boolean,
+        val slotIndex: Int,
+        val isAoe: Boolean,
+        var age: Float = 0f,
+        val duration: Float = 0.45f,
+        val isUltimate: Boolean = false,
+    )
+
     private data class PendingCutIn(
         val heroSlot: Int,
         val characterId: Int,
@@ -103,6 +114,7 @@ class PartyBattleEngine(
     private val enemies = mutableListOf<EnemyState>()
     private var selectedEnemyId: Int? = null
     private val floatTexts = mutableListOf<FloatTextState>()
+    private val vfxStates = mutableListOf<VfxState>()
     private var activeCutIn: PendingCutIn? = null
     private var screenShake = 0f
     private val frameSounds = mutableListOf<PartySoundEvent>()
@@ -341,15 +353,20 @@ class PartyBattleEngine(
         when (effect) {
             PartySkillEffect.SingleAttack -> {
                 val target = resolvePrimaryTarget() ?: return
+                addVfx(vfxKindForElement(skill.element), isHeroSide = false, slotIndex = target.slotIndex, isAoe = false, isUltimate = isUltimate)
                 dealDamageToEnemy(hero, target, skill.element, skill.powerMultiplier * atkMul, isUltimate)
             }
             PartySkillEffect.AoeAttack -> {
                 val living = enemies.filter { it.hp > 0 }
+                if (living.isNotEmpty()) {
+                    addVfx(vfxKindForElement(skill.element), isHeroSide = false, slotIndex = 1, isAoe = true, isUltimate = isUltimate)
+                }
                 for (target in living) {
                     dealDamageToEnemy(hero, target, skill.element, skill.powerMultiplier * atkMul, isUltimate)
                 }
             }
             PartySkillEffect.PartyHeal -> {
+                addVfx(PartyVfxKind.Heal, isHeroSide = true, slotIndex = 1, isAoe = true, isUltimate = isUltimate)
                 val healMul = 1f + hero.healBonusPct / 100f
                 val healAmt = max(18, (hero.atk * skill.powerMultiplier.coerceAtLeast(0.5f) * 2.2f * healMul).roundToInt())
                 for (ally in frontline) {
@@ -364,6 +381,7 @@ class PartyBattleEngine(
                 frameSounds.add(PartySoundEvent.Heal)
             }
             PartySkillEffect.PartyAtkUp -> {
+                addVfx(PartyVfxKind.Light, isHeroSide = true, slotIndex = 1, isAoe = true, isUltimate = isUltimate)
                 for (ally in frontline) {
                     if (ally != null && ally.hp > 0) {
                         ally.atkBuffSec = max(ally.atkBuffSec, 12f)
@@ -374,6 +392,7 @@ class PartyBattleEngine(
                 frameSounds.add(PartySoundEvent.Buff)
             }
             PartySkillEffect.PartyDefUp -> {
+                addVfx(PartyVfxKind.Ice, isHeroSide = true, slotIndex = 1, isAoe = true, isUltimate = isUltimate)
                 for (ally in frontline) {
                     if (ally != null && ally.hp > 0) {
                         ally.defBuffSec = max(ally.defBuffSec, 12f)
@@ -538,6 +557,29 @@ class PartyBattleEngine(
         )
     }
 
+    private fun vfxKindForElement(element: Element): PartyVfxKind = when (element) {
+        Element.Fire -> PartyVfxKind.Fire
+        Element.Water -> PartyVfxKind.Ice
+        Element.Light -> PartyVfxKind.Light
+        Element.Dark -> PartyVfxKind.Dark
+        Element.Wind, Element.Earth, Element.None -> PartyVfxKind.Slash
+    }
+
+    private fun addVfx(kind: PartyVfxKind, isHeroSide: Boolean, slotIndex: Int, isAoe: Boolean, isUltimate: Boolean) {
+        if (vfxStates.size >= 16) vfxStates.removeAt(0)
+        vfxStates.add(
+            VfxState(
+                id = nextId++,
+                kind = kind,
+                isHeroSide = isHeroSide,
+                slotIndex = slotIndex,
+                isAoe = isAoe,
+                duration = if (isUltimate) 0.72f else 0.44f,
+                isUltimate = isUltimate,
+            ),
+        )
+    }
+
     private fun updateFloatTexts(dt: Float) {
         var i = floatTexts.lastIndex
         while (i >= 0) {
@@ -545,6 +587,13 @@ class PartyBattleEngine(
             ft.age += dt
             if (ft.age >= ft.duration) floatTexts.removeAt(i)
             i -= 1
+        }
+        var j = vfxStates.lastIndex
+        while (j >= 0) {
+            val v = vfxStates[j]
+            v.age += dt
+            if (v.age >= v.duration) vfxStates.removeAt(j)
+            j -= 1
         }
     }
 
@@ -677,6 +726,17 @@ class PartyBattleEngine(
                 colorArgb = it.colorArgb,
                 progress = (it.age / it.duration).coerceIn(0f, 1f),
                 isBig = it.isBig,
+            )
+        },
+        vfxList = vfxStates.map {
+            PartyVfxView(
+                id = it.id,
+                kind = it.kind,
+                isHeroSide = it.isHeroSide,
+                slotIndex = it.slotIndex,
+                isAoe = it.isAoe,
+                progress = (it.age / it.duration).coerceIn(0f, 1f),
+                isUltimate = it.isUltimate,
             )
         },
         screenShake = screenShake,
