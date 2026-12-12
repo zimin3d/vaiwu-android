@@ -66,24 +66,39 @@ import kotlin.math.ceil
 
 private const val NANOS_PER_SEC = 1_000_000_000f
 
+private enum class PartyLobbyTab {
+    Waves,
+    Arena,
+    Armory,
+}
+
 /**
- * Pre-battle KonoSuba-style ATB Party lobby: choose Stage Waves (3 waves + boss)
- * or 60-second Damage Arena, and assemble your `3 frontline + 2 reserve` squad.
+ * Pre-battle KonoSuba-style ATB Party lobby: choose Stage Waves (3 waves + boss),
+ * 60-second Damage Arena, or the Specialty Armory, and assemble your `3 frontline + 2 reserve` squad.
  */
 @Composable
 fun PartyBattleLobbyScreen(
     selectedStage: PartyStageKind,
     partyIds: List<Int>,
+    armory: PartyArmoryState,
+    coins: Int,
     canStart: Boolean,
     onSelectStage: (PartyStageKind) -> Unit,
     onTogglePartyMember: (Int) -> Unit,
+    onCraftWeapon: (String) -> Unit,
+    onUpgradeWeapon: (String) -> Unit,
+    onEquipWeapon: (Int, String) -> Unit,
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val charNames = stringArrayResource(R.array.character_names)
     val portraits = remember { mutableStateMapOf<Int, Bitmap>() }
-    var activeTab by remember(selectedStage) { mutableStateOf(selectedStage.mode) }
+    var activeTab by remember {
+        mutableStateOf(
+            if (selectedStage.mode == PartyBattleMode.DamageArena) PartyLobbyTab.Arena else PartyLobbyTab.Waves,
+        )
+    }
 
     LaunchedEffect(Unit) {
         for (spec in PartyBattleCatalog.heroSpecs) {
@@ -92,7 +107,13 @@ fun PartyBattleLobbyScreen(
         }
     }
 
-    val stagesInTab = remember(activeTab) { PartyStageKind.entries.filter { it.mode == activeTab } }
+    val stagesInTab = remember(activeTab) {
+        when (activeTab) {
+            PartyLobbyTab.Waves -> PartyStageKind.entries.filter { it.mode == PartyBattleMode.StageWaves }
+            PartyLobbyTab.Arena -> PartyStageKind.entries.filter { it.mode == PartyBattleMode.DamageArena }
+            PartyLobbyTab.Armory -> emptyList()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -107,16 +128,16 @@ fun PartyBattleLobbyScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        // Format selector: 3-Wave Stages vs 60s Damage Arena
+        // Mode & Armory selector tabs
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ModeTabPill(
                 title = stringResource(R.string.party_mode_waves),
-                selected = activeTab == PartyBattleMode.StageWaves,
+                selected = activeTab == PartyLobbyTab.Waves,
                 onClick = {
-                    activeTab = PartyBattleMode.StageWaves
+                    activeTab = PartyLobbyTab.Waves
                     if (selectedStage.mode != PartyBattleMode.StageWaves) {
                         onSelectStage(PartyStageKind.RuinsExpedition)
                     }
@@ -125,16 +146,35 @@ fun PartyBattleLobbyScreen(
             )
             ModeTabPill(
                 title = stringResource(R.string.party_mode_arena),
-                selected = activeTab == PartyBattleMode.DamageArena,
+                selected = activeTab == PartyLobbyTab.Arena,
                 onClick = {
-                    activeTab = PartyBattleMode.DamageArena
+                    activeTab = PartyLobbyTab.Arena
                     if (selectedStage.mode != PartyBattleMode.DamageArena) {
                         onSelectStage(PartyStageKind.ArenaGolem)
                     }
                 },
                 modifier = Modifier.weight(1f),
             )
+            ModeTabPill(
+                title = stringResource(R.string.party_mode_armory),
+                selected = activeTab == PartyLobbyTab.Armory,
+                onClick = { activeTab = PartyLobbyTab.Armory },
+                modifier = Modifier.weight(1f),
+            )
         }
+
+        if (activeTab == PartyLobbyTab.Armory) {
+            PartyArmorySection(
+                armory = armory,
+                coins = coins,
+                charNames = charNames,
+                portraits = portraits,
+                initialHeroId = partyIds.firstOrNull() ?: 0,
+                onCraftWeapon = onCraftWeapon,
+                onUpgradeWeapon = onUpgradeWeapon,
+                onEquipWeapon = onEquipWeapon,
+            )
+        } else {
 
         // Stage cards
         Column(verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.small)) {
@@ -297,6 +337,18 @@ fun PartyBattleLobbyScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                val heroEq = armory.equippedWeaponFor(spec.characterId)
+                                Text(
+                                    text = stringResource(
+                                        R.string.party_armory_type_lv,
+                                        stringResource(spec.weaponType.nameRes),
+                                        heroEq.level,
+                                    ),
+                                    fontSize = 8.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -310,6 +362,7 @@ fun PartyBattleLobbyScreen(
             enabled = canStart && partyIds.size >= PartyBattleCatalog.FRONTLINE_SIZE,
             modifier = Modifier.fillMaxWidth(),
         )
+        }
     }
 }
 

@@ -99,6 +99,7 @@ data class PartyHeroSpec(
     val characterId: Int,
     val slug: String,
     val element: Element,
+    val weaponType: PartyWeaponType,
     val roleLabelRes: Int,
     val baseHp: Int,
     val baseAtk: Int,

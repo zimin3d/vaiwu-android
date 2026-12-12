@@ -1006,4 +1006,42 @@
     <string name="party_skill_vesper_s1">Разлом тени</string>
     <string name="party_skill_vesper_s2">Пакт затмения</string>
     <string name="party_skill_vesper_ult">Катаклизм Бездны</string>
+
+    <!-- Party Battle Specialty Weapons & Armory -->
+    <string name="party_mode_armory">Оружейная</string>
+    <string name="party_armory_subtitle">У каждой специальности свой тип оружия. Куй новое и улучшай до 5 ур.!</string>
+    <string name="party_armory_coins">● %1$d монет</string>
+    <string name="party_armory_type_lv">%1$s · Ур.%2$d</string>
+    <string name="party_armory_hero_header">%1$s · %2$s</string>
+    <string name="party_armory_class_weapon">Тип оружия специальности: %1$s</string>
+    <string name="party_armory_locked">Не выковано</string>
+    <string name="party_armory_max_lv">MAX Ур.5</string>
+    <string name="party_armory_lv_badge">Ур. %1$d/%2$d</string>
+    <string name="party_armory_craft_btn">Выковать · %1$d мон.</string>
+    <string name="party_armory_equip_btn">Надеть</string>
+    <string name="party_armory_equipped">Надето</string>
+    <string name="party_armory_upgrade_btn">Улучшить → Ур.%1$d · %2$d мон.</string>
+    <string name="party_armory_stat_ult">Ульта +%1$d%%</string>
+    <string name="party_armory_stat_heal">Хил +%1$d%%</string>
+    <string name="party_armory_crafted_toast">Выковано оружие: %1$s!</string>
+    <string name="party_armory_upgraded_toast">%1$s улучшено до Ур.%2$d!</string>
+
+    <string name="party_wtype_staff">Посох</string>
+    <string name="party_wtype_sword">Клинок</string>
+    <string name="party_wtype_dagger">Кинжалы</string>
+    <string name="party_wtype_scepter">Скипетр</string>
+    <string name="party_wtype_shield">Щит-молот</string>
+
+    <string name="party_weapon_staff_apprentice">Посох ученика</string>
+    <string name="party_weapon_staff_crimson">Посох багрового взрыва</string>
+    <string name="party_weapon_staff_astral">Жезл Звёздного Катаклизма</string>
+    <string name="party_weapon_sword_steel">Стальной клинок</string>
+    <string name="party_weapon_sword_moon">Лунная катана</string>
+    <string name="party_weapon_dagger_wind">Кинжалы ветра</string>
+    <string name="party_weapon_dagger_mirage">Клинки миража</string>
+    <string name="party_weapon_scepter_dawn">Жезл рассвета</string>
+    <string name="party_weapon_scepter_aurora">Скипетр Авроры</string>
+    <string name="party_weapon_scepter_seraph">Скипетр Серафима</string>
+    <string name="party_weapon_shield_oak">Дубовый щит-молот</string>
+    <string name="party_weapon_shield_titan">Бастион титана</string>
 </resources>

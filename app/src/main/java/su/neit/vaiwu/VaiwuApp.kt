@@ -122,6 +122,7 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
     val partySettled by viewModel.partySettled.collectAsStateWithLifecycle()
     val selectedPartyStage by viewModel.selectedPartyStage.collectAsStateWithLifecycle()
     val selectedPartyIds by viewModel.selectedPartyIds.collectAsStateWithLifecycle()
+    val partyArmory by viewModel.partyArmory.collectAsStateWithLifecycle()
     val coachEnabled by viewModel.coachEnabled.collectAsStateWithLifecycle()
     val battleFastMode by viewModel.battleFastMode.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
@@ -407,9 +408,14 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                     PartyBattleLobbyScreen(
                                         selectedStage = selectedPartyStage,
                                         partyIds = selectedPartyIds,
+                                        armory = partyArmory,
+                                        coins = pet.coins,
                                         canStart = canPlayGames(pet),
                                         onSelectStage = viewModel::selectPartyStage,
                                         onTogglePartyMember = viewModel::togglePartyMember,
+                                        onCraftWeapon = viewModel::craftPartyWeapon,
+                                        onUpgradeWeapon = viewModel::upgradePartyWeapon,
+                                        onEquipWeapon = viewModel::equipPartyWeapon,
                                         onStart = { viewModel.startPartyBattle() },
                                     )
                                 }

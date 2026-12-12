@@ -24,11 +24,14 @@ import su.neit.vaiwu.homestead.HomesteadEvent
 import su.neit.vaiwu.homestead.HomesteadSaveState
 import su.neit.vaiwu.homestead.HomesteadStore
 import su.neit.vaiwu.homestead.WallStyle
+import su.neit.vaiwu.party.PartyArmoryState
+import su.neit.vaiwu.party.PartyArmoryStore
 import su.neit.vaiwu.party.PartyBattleCatalog
 import su.neit.vaiwu.party.PartyBattleEngine
 import su.neit.vaiwu.party.PartyBattleResult
 import su.neit.vaiwu.party.PartySoundEvent
 import su.neit.vaiwu.party.PartyStageKind
+import su.neit.vaiwu.party.PartyWeaponCatalog
 import su.neit.vaiwu.survival.SurvivalEngine
 import su.neit.vaiwu.survival.SurvivalMapKind
 import su.neit.vaiwu.survival.SurvivalMode
@@ -69,6 +72,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     private var storedProgress = progressStore.load()
     private val homesteadStore = HomesteadStore(settingsStore)
     private var homesteadEngineInstance: HomesteadEngine = HomesteadEngine(homesteadStore.load())
+    private val partyArmoryStore = PartyArmoryStore(settingsStore)
     private val secretStore = SecretStore(settingsStore)
     private val soundPlayer = SoundPlayer(application.cacheDir)
     private val survivalMusicPlayer = SurvivalMusicPlayer(application.cacheDir)
@@ -218,6 +222,9 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedPartyIds = MutableStateFlow<List<Int>>(PartyBattleCatalog.defaultPartyIds(0))
     val selectedPartyIds: StateFlow<List<Int>> = _selectedPartyIds.asStateFlow()
 
+    private val _partyArmory = MutableStateFlow(partyArmoryStore.load())
+    val partyArmory: StateFlow<PartyArmoryState> = _partyArmory.asStateFlow()
+
     private val _coachEnabled = MutableStateFlow(settingsStore.getBoolean(CoachPreference, true))
     val coachEnabled: StateFlow<Boolean> = _coachEnabled.asStateFlow()
 
@@ -343,6 +350,8 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
         heroinesDelegate.clearActive()
         homesteadStore.clear()
         homesteadEngineInstance = HomesteadEngine(su.neit.vaiwu.homestead.HomesteadCatalog.defaultSaveState())
+        partyArmoryStore.clear()
+        _partyArmory.value = PartyArmoryState.defaultState()
         saveStore.deleteAsync()
     }
 
@@ -1028,6 +1037,7 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
                 partyCharacterIds = squad,
                 heroLevel = inv.level.coerceAtLeast(1),
                 seed = System.nanoTime(),
+                weaponLoadout = _partyArmory.value.loadoutMap(),
             )
             _partySettled.value = false
             if (_screen.value != AppScreen.PartyBattle) {
@@ -1089,6 +1099,66 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             PartySoundEvent.Defeat -> Sfx.Lose
         }
         playSfx(sfx)
+    }
+
+    /** Forges (unlocks at Lv. 1) a specialty weapon for coins. */
+    fun craftPartyWeapon(weaponId: String) {
+        val weapon = PartyWeaponCatalog.byId(weaponId) ?: return
+        val current = _partyArmory.value
+        if (current.isOwned(weaponId)) return
+        if (weapon.craftPrice > 0 && !pet.spendCoins(weapon.craftPrice)) {
+            postSystemMessage(text(R.string.homestead_not_enough_coins))
+            playSfx(Sfx.Tap)
+            return
+        }
+        val next = current.withCrafted(weaponId)
+        _partyArmory.value = next
+        partyArmoryStore.save(next)
+        refreshPet()
+        refreshEconomy()
+        if (weapon.craftPrice > 0) {
+            updateProgressStats { s ->
+                s.copy(coinsSpent = s.coinsSpent + weapon.craftPrice, itemsBought = s.itemsBought + 1)
+            }
+        }
+        playSfx(Sfx.Win)
+        postSystemMessage(text(R.string.party_armory_crafted_toast, text(weapon.nameRes)))
+        savePet()
+    }
+
+    /** Upgrades an owned party weapon by +1 level (up to [PartyWeaponCatalog.MAX_WEAPON_LEVEL]) for coins. */
+    fun upgradePartyWeapon(weaponId: String) {
+        val weapon = PartyWeaponCatalog.byId(weaponId) ?: return
+        val current = _partyArmory.value
+        val level = current.levelOf(weaponId)
+        if (level <= 0 || level >= PartyWeaponCatalog.MAX_WEAPON_LEVEL) return
+        val cost = weapon.upgradeCost(level)
+        if (cost > 0 && !pet.spendCoins(cost)) {
+            postSystemMessage(text(R.string.homestead_not_enough_coins))
+            playSfx(Sfx.Tap)
+            return
+        }
+        val next = current.withUpgraded(weaponId)
+        _partyArmory.value = next
+        partyArmoryStore.save(next)
+        refreshPet()
+        refreshEconomy()
+        if (cost > 0) {
+            updateProgressStats { s -> s.copy(coinsSpent = s.coinsSpent + cost) }
+        }
+        playSfx(Sfx.PlayStart)
+        postSystemMessage(text(R.string.party_armory_upgraded_toast, text(weapon.nameRes), level + 1))
+        savePet()
+    }
+
+    /** Equips an owned weapon onto [characterId] if its [su.neit.vaiwu.party.PartyWeaponType] matches her specialty. */
+    fun equipPartyWeapon(characterId: Int, weaponId: String) {
+        val current = _partyArmory.value
+        if (!current.canEquip(characterId, weaponId)) return
+        val next = current.withEquipped(characterId, weaponId)
+        _partyArmory.value = next
+        partyArmoryStore.save(next)
+        playSfx(Sfx.Tap)
     }
 
     /** Commits a finished tactical room's HP/MP, potions, XP, gold, and dungeon chest rewards to native state. */

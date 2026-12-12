@@ -22,6 +22,7 @@ class PartyBattleEngine(
     partyCharacterIds: List<Int>,
     val heroLevel: Int = 1,
     seed: Long = 1L,
+    private val weaponLoadout: Map<Int, PartyEquippedWeapon> = emptyMap(),
 ) {
     private data class HeroState(
         var slotIndex: Int,
@@ -31,6 +32,8 @@ class PartyBattleEngine(
         val atk: Int,
         val def: Int,
         val agi: Float,
+        val superBonusPct: Float = 0f,
+        val healBonusPct: Float = 0f,
         var atb: Float = 0.25f,
         var superGauge: Float = 0f,
         var skill1Cd: Float = 0f,
@@ -122,10 +125,14 @@ class PartyBattleEngine(
 
     private fun createHeroState(slotIndex: Int, characterId: Int, initialAtb: Float): HeroState {
         val spec = PartyBattleCatalog.heroSpec(characterId)
+        val weaponStats = weaponLoadout[characterId]
+            ?.takeIf { it.weapon.type == spec.weaponType }
+            ?.stats
         val lvlScale = 1f + (heroLevel.coerceAtLeast(1) - 1) * 0.13f
-        val maxHp = (spec.baseHp * lvlScale).roundToInt()
-        val atk = (spec.baseAtk * lvlScale).roundToInt()
-        val def = (spec.baseDef * (1f + (heroLevel.coerceAtLeast(1) - 1) * 0.08f)).roundToInt()
+        val maxHp = (spec.baseHp * lvlScale).roundToInt() + (weaponStats?.hp ?: 0)
+        val atk = (spec.baseAtk * lvlScale).roundToInt() + (weaponStats?.atk ?: 0)
+        val def = (spec.baseDef * (1f + (heroLevel.coerceAtLeast(1) - 1) * 0.08f)).roundToInt() + (weaponStats?.def ?: 0)
+        val agi = spec.baseAgi + (weaponStats?.agi ?: 0f)
         return HeroState(
             slotIndex = slotIndex,
             spec = spec,
@@ -133,7 +140,9 @@ class PartyBattleEngine(
             maxHp = maxHp,
             atk = atk,
             def = def,
-            agi = spec.baseAgi,
+            agi = agi,
+            superBonusPct = weaponStats?.superBonusPct ?: 0f,
+            healBonusPct = weaponStats?.healBonusPct ?: 0f,
             atb = initialAtb,
         )
     }
@@ -315,7 +324,8 @@ class PartyBattleEngine(
     private fun executeHeroSkill(hero: HeroState, skill: PartySkillDef, isUltimate: Boolean) {
         hero.attackAnimSec = 0.28f
         if (!isUltimate) {
-            hero.superGauge = (hero.superGauge + skill.superGain).coerceAtMost(PartyBattleCatalog.SUPER_MAX)
+            val gain = skill.superGain * (1f + hero.superBonusPct / 100f)
+            hero.superGauge = (hero.superGauge + gain).coerceAtMost(PartyBattleCatalog.SUPER_MAX)
         }
         applyHeroEffect(hero, skill, skill.effect, isUltimate)
         skill.secondaryEffect?.let { applyHeroEffect(hero, skill, it, isUltimate) }
@@ -340,7 +350,8 @@ class PartyBattleEngine(
                 }
             }
             PartySkillEffect.PartyHeal -> {
-                val healAmt = max(18, (hero.atk * skill.powerMultiplier.coerceAtLeast(0.5f) * 2.2f).roundToInt())
+                val healMul = 1f + hero.healBonusPct / 100f
+                val healAmt = max(18, (hero.atk * skill.powerMultiplier.coerceAtLeast(0.5f) * 2.2f * healMul).roundToInt())
                 for (ally in frontline) {
                     if (ally == null || ally.hp <= 0) continue
                     val before = ally.hp
