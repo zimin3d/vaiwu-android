@@ -24,6 +24,11 @@ import su.neit.vaiwu.homestead.HomesteadEvent
 import su.neit.vaiwu.homestead.HomesteadSaveState
 import su.neit.vaiwu.homestead.HomesteadStore
 import su.neit.vaiwu.homestead.WallStyle
+import su.neit.vaiwu.party.PartyBattleCatalog
+import su.neit.vaiwu.party.PartyBattleEngine
+import su.neit.vaiwu.party.PartyBattleResult
+import su.neit.vaiwu.party.PartySoundEvent
+import su.neit.vaiwu.party.PartyStageKind
 import su.neit.vaiwu.survival.SurvivalEngine
 import su.neit.vaiwu.survival.SurvivalMapKind
 import su.neit.vaiwu.survival.SurvivalMode
@@ -201,6 +206,18 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedSurvivalMap = MutableStateFlow(SurvivalMapKind.StoneRuins)
     val selectedSurvivalMap: StateFlow<SurvivalMapKind> = _selectedSurvivalMap.asStateFlow()
 
+    private val _partyEngine = MutableStateFlow<PartyBattleEngine?>(null)
+    val partyEngine: StateFlow<PartyBattleEngine?> = _partyEngine.asStateFlow()
+
+    private val _partySettled = MutableStateFlow(false)
+    val partySettled: StateFlow<Boolean> = _partySettled.asStateFlow()
+
+    private val _selectedPartyStage = MutableStateFlow(PartyStageKind.RuinsExpedition)
+    val selectedPartyStage: StateFlow<PartyStageKind> = _selectedPartyStage.asStateFlow()
+
+    private val _selectedPartyIds = MutableStateFlow<List<Int>>(PartyBattleCatalog.defaultPartyIds(0))
+    val selectedPartyIds: StateFlow<List<Int>> = _selectedPartyIds.asStateFlow()
+
     private val _coachEnabled = MutableStateFlow(settingsStore.getBoolean(CoachPreference, true))
     val coachEnabled: StateFlow<Boolean> = _coachEnabled.asStateFlow()
 
@@ -262,7 +279,8 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             // Loading resets the in-progress round, so the RPS screen would
             // otherwise accept a choice that the native side rejects.
             if (_screen.value == AppScreen.Rps || _screen.value == AppScreen.MiniGame ||
-                _screen.value == AppScreen.Battle || _screen.value == AppScreen.Survival
+                _screen.value == AppScreen.Battle || _screen.value == AppScreen.Survival ||
+                _screen.value == AppScreen.PartyBattle
             ) {
                 _screen.value = AppScreen.Home
             }
@@ -272,6 +290,8 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             _tacticalBattle.value = null
             _survivalEngine.value = null
             _survivalSettled.value = false
+            _partyEngine.value = null
+            _partySettled.value = false
         }
     }
 
@@ -604,6 +624,15 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             _survivalSettled.value = false
             savePet()
         }
+        if (_screen.value == AppScreen.PartyBattle) {
+            if (_partyEngine.value != null && !_partySettled.value) {
+                pet.cancelPlay()
+            }
+            survivalMusicPlayer.stop()
+            _partyEngine.value = null
+            _partySettled.value = false
+            savePet()
+        }
         _rpsResult.value = null
         _miniGame.value = null
     }
@@ -933,6 +962,131 @@ class PetViewModel(application: Application) : AndroidViewModel(application) {
             SurvivalSoundEvent.Victory -> Sfx.Win
             SurvivalSoundEvent.Defeat -> Sfx.Lose
             SurvivalSoundEvent.Potion -> Sfx.Feed
+        }
+        playSfx(sfx)
+    }
+
+    /** Opens the KonoSuba-style ATB Party Battle lobby (Stage Waves & 60s Damage Arena). */
+    fun openPartyBattleMenu() {
+        survivalMusicPlayer.stop()
+        if (_partyEngine.value != null && !_partySettled.value) {
+            pet.cancelPlay()
+        }
+        _partyEngine.value = null
+        _partySettled.value = false
+        val leaderId = _snapshot.value?.characterId ?: 0
+        if (_selectedPartyIds.value.size < PartyBattleCatalog.FRONTLINE_SIZE) {
+            _selectedPartyIds.value = PartyBattleCatalog.defaultPartyIds(leaderId)
+        }
+        if (_screen.value != AppScreen.PartyBattle) {
+            openFocus(AppScreen.PartyBattle)
+        }
+        playSfx(Sfx.Tap)
+    }
+
+    fun selectPartyStage(stage: PartyStageKind) {
+        _selectedPartyStage.value = stage
+        playSfx(Sfx.Tap)
+    }
+
+    fun togglePartyMember(characterId: Int) {
+        val current = _selectedPartyIds.value
+        _selectedPartyIds.value = when {
+            characterId in current -> current.filterNot { it == characterId }
+            current.size < PartyBattleCatalog.MAX_PARTY_SIZE -> current + characterId
+            else -> current
+        }
+        playSfx(Sfx.Tap)
+    }
+
+    /** Launches a real-time ATB Party Battle run with the selected 3+2 squad. */
+    fun startPartyBattle(stage: PartyStageKind = _selectedPartyStage.value) {
+        _selectedPartyStage.value = stage
+        val result = pet.startPlay()
+        refreshPet()
+        val currentPet = _snapshot.value
+        if (result != ActionResult.Ok || currentPet == null || currentPet.lifeState != LifeState.Awake) {
+            if (result == ActionResult.Ok) {
+                pet.cancelPlay()
+            }
+            postSystemMessage(
+                if (currentPet?.lifeState == LifeState.Sleeping) {
+                    text(R.string.not_enough_energy_adventure)
+                } else {
+                    actionMessage(result)
+                },
+            )
+            playSfx(Sfx.Tap)
+        } else {
+            val inv = pet.inventory()
+            _inventory.value = inv
+            val squad = _selectedPartyIds.value.ifEmpty {
+                PartyBattleCatalog.defaultPartyIds(currentPet.characterId)
+            }
+            _partyEngine.value = PartyBattleEngine(
+                stage = stage,
+                partyCharacterIds = squad,
+                heroLevel = inv.level.coerceAtLeast(1),
+                seed = System.nanoTime(),
+            )
+            _partySettled.value = false
+            if (_screen.value != AppScreen.PartyBattle) {
+                openFocus(AppScreen.PartyBattle)
+            }
+            val bgmMap = when (stage) {
+                PartyStageKind.RuinsExpedition, PartyStageKind.ArenaGolem -> SurvivalMapKind.StoneRuins
+                PartyStageKind.ForestAmbush -> SurvivalMapKind.TwilightForest
+                PartyStageKind.DragonLair, PartyStageKind.ArenaDragon -> SurvivalMapKind.AncientLabyrinth
+            }
+            survivalMusicPlayer.play(bgmMap, duck = false)
+            postSystemMessage(text(R.string.party_started))
+            playSfx(Sfx.Encounter)
+        }
+        savePet()
+    }
+
+    /** Settles a finished ATB Party Battle into native pet coins & XP. */
+    fun finishPartyBattle(result: PartyBattleResult) {
+        if (_partySettled.value) return
+        _partySettled.value = true
+        survivalMusicPlayer.stop()
+        val inv = _inventory.value ?: pet.inventory()
+        val outcome = if (result.victory) BattleOutcome.Victory else BattleOutcome.Defeat
+        pet.settleTacticalBattle(
+            outcome = outcome,
+            hpLeft = inv.hp,
+            mpLeft = inv.mp,
+            potionsLeft = inv.potions,
+            mpPotionsLeft = inv.mpPotions,
+            xpGained = result.xpEarned,
+            goldDelta = result.coinsEarned,
+            applyPlayOutcome = true,
+        )
+        refreshPet()
+        refreshEconomy()
+        updateProgressStats { s ->
+            s.copy(
+                coinsEarned = s.coinsEarned + result.coinsEarned.coerceAtLeast(0),
+            )
+        }
+        if (result.victory) {
+            postSpeech(phraseFor(PhraseContext.Victory) ?: text(R.string.party_result_victory))
+        } else {
+            postSpeech(phraseFor(PhraseContext.Fainted) ?: text(R.string.party_result_defeat))
+        }
+        savePet()
+    }
+
+    fun playPartyBattleSounds(events: List<PartySoundEvent>) {
+        val top = events.firstOrNull() ?: return
+        val sfx = when (top) {
+            PartySoundEvent.Hit -> Sfx.Hit
+            PartySoundEvent.WeakHit -> Sfx.Crit
+            PartySoundEvent.Heal, PartySoundEvent.Buff -> Sfx.Magic
+            PartySoundEvent.Ultimate -> Sfx.PlayStart
+            PartySoundEvent.WaveClear, PartySoundEvent.HeroSubIn -> Sfx.Encounter
+            PartySoundEvent.Victory -> Sfx.Win
+            PartySoundEvent.Defeat -> Sfx.Lose
         }
         playSfx(sfx)
     }

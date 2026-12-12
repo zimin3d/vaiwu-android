@@ -3,6 +3,8 @@ package su.neit.vaiwu
 import su.neit.vaiwu.combat.TacticalBattleScreen
 import su.neit.vaiwu.combat.TacticalBattleSession
 import su.neit.vaiwu.homestead.HomesteadScreen
+import su.neit.vaiwu.party.PartyBattleLobbyScreen
+import su.neit.vaiwu.party.PartyBattleScreen
 import su.neit.vaiwu.survival.SurvivalLobbyScreen
 import su.neit.vaiwu.survival.SurvivalScreen
 
@@ -116,6 +118,10 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
     val survivalSettled by viewModel.survivalSettled.collectAsStateWithLifecycle()
     val selectedSurvivalMode by viewModel.selectedSurvivalMode.collectAsStateWithLifecycle()
     val selectedSurvivalMap by viewModel.selectedSurvivalMap.collectAsStateWithLifecycle()
+    val partyEngine by viewModel.partyEngine.collectAsStateWithLifecycle()
+    val partySettled by viewModel.partySettled.collectAsStateWithLifecycle()
+    val selectedPartyStage by viewModel.selectedPartyStage.collectAsStateWithLifecycle()
+    val selectedPartyIds by viewModel.selectedPartyIds.collectAsStateWithLifecycle()
     val coachEnabled by viewModel.coachEnabled.collectAsStateWithLifecycle()
     val battleFastMode by viewModel.battleFastMode.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
@@ -134,7 +140,15 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
     val pet = snapshot
     val currentTab = screen.tab
     val survivalActive = survivalEngine != null && !survivalSettled
-    val roundActive = isTacticalRoundActive(screen, rpsResult, miniGame, tacticalBattle, survivalActive)
+    val partyBattleActive = partyEngine != null && !partySettled
+    val roundActive = isTacticalRoundActive(
+        screen,
+        rpsResult,
+        miniGame,
+        tacticalBattle,
+        survivalActive,
+        partyBattleActive,
+    )
 
     LaunchedEffect(systemMessage?.id) {
         val message = systemMessage ?: return@LaunchedEffect
@@ -243,6 +257,7 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                 onMiniGame = { kind, melodyLength -> viewModel.startMiniGame(kind, melodyLength) },
                                 onBattle = viewModel::startBattle,
                                 onSurvival = viewModel::openSurvivalMenu,
+                                onPartyBattle = viewModel::openPartyBattleMenu,
                                 onGoHome = viewModel::openHome,
                             )
                             AppScreen.Pet -> PetScreen(
@@ -361,6 +376,41 @@ fun VaiwuApp(viewModel: PetViewModel, voice: VoiceController? = null) {
                                         onSelectMode = viewModel::selectSurvivalMode,
                                         onSelectMap = viewModel::selectSurvivalMap,
                                         onStart = { viewModel.startSurvival() },
+                                    )
+                                }
+                            }
+                            AppScreen.PartyBattle -> {
+                                val engine = partyEngine
+                                if (engine != null) {
+                                    PartyBattleScreen(
+                                        engine = engine,
+                                        onSounds = viewModel::playPartyBattleSounds,
+                                        onBattleFinished = viewModel::finishPartyBattle,
+                                        onRetry = { viewModel.startPartyBattle() },
+                                        onExitToLobby = {
+                                            if (isTacticalRoundActive(
+                                                    AppScreen.PartyBattle,
+                                                    rpsResult,
+                                                    miniGame,
+                                                    tacticalBattle,
+                                                    survivalActive,
+                                                    partyBattleActive,
+                                                )
+                                            ) {
+                                                confirmingExit = true
+                                            } else {
+                                                viewModel.openPartyBattleMenu()
+                                            }
+                                        },
+                                    )
+                                } else {
+                                    PartyBattleLobbyScreen(
+                                        selectedStage = selectedPartyStage,
+                                        partyIds = selectedPartyIds,
+                                        canStart = canPlayGames(pet),
+                                        onSelectStage = viewModel::selectPartyStage,
+                                        onTogglePartyMember = viewModel::togglePartyMember,
+                                        onStart = { viewModel.startPartyBattle() },
                                     )
                                 }
                             }
@@ -521,6 +571,7 @@ internal fun screenTitleRes(screen: AppScreen): Int = when (screen) {
     AppScreen.MiniGame -> R.string.mini_title
     AppScreen.Battle -> R.string.battle_adventure
     AppScreen.Survival -> R.string.survival_title
+    AppScreen.PartyBattle -> R.string.party_title
     AppScreen.Settings -> R.string.settings_title
     AppScreen.Heroines -> R.string.heroines_title
     AppScreen.Help -> R.string.help_title

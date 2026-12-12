@@ -84,6 +84,7 @@ fun GamesScreen(
     onMiniGame: (MiniGameKind, Int) -> Unit,
     onBattle: (Boolean) -> Unit,
     onSurvival: () -> Unit = {},
+    onPartyBattle: () -> Unit = {},
     onGoHome: () -> Unit = {},
 ) {
     val canPlay = canPlayGames(pet)
@@ -142,6 +143,19 @@ fun GamesScreen(
             iconRes = R.drawable.survival_icon_w_blade,
             accentColor = Color(Palette.Secondary),
             onClick = onSurvival,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(Modifier.height(VaiwuSpacing.small))
+
+        // Featured full-width KonoSuba-style ATB Party Battle banner
+        FeaturedGameBanner(
+            title = stringResource(R.string.party_title),
+            reward = stringResource(R.string.party_card_reward),
+            iconRes = R.drawable.survival_icon_w_lightning,
+            accentColor = Color(Palette.Accent),
+            onClick = onPartyBattle,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
         )

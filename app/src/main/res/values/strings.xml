@@ -909,4 +909,38 @@
     <string name="ach_chat_first_desc">Отправьте первое сообщение питомцу в чате.</string>
     <string name="ach_chat_50_title">Душа компании</string>
     <string name="ach_chat_50_desc">Отправьте 50 сообщений в чате.</string>
+
+    <!-- KonoSuba-style ATB Party Battle -->
+    <string name="party_title">Командный бой (ATB)</string>
+    <string name="party_card_reward">Отряд 3+2 · 3 волны и Арена урона 60с</string>
+    <string name="party_started">Отряд вышел на поле боя!</string>
+    <string name="party_lobby_subtitle">Собери отряд из 3 героинь на передовой и 2 в резерве. Шкала ATB копится в реальном времени!</string>
+    <string name="party_mode_waves">3 волны + Босс</string>
+    <string name="party_mode_arena">Арена урона (60с)</string>
+    <string name="party_weak_badge">Уязвимость: %1$s</string>
+    <string name="party_roster_title">Состав отряда (%1$d/%2$d)</string>
+    <string name="party_lobby_start">В бой!</string>
+    <string name="party_hud_wave">Волна %1$d/%2$d</string>
+    <string name="party_hud_arena_damage">Урон: %1$d · Ранг %2$s</string>
+    <string name="party_hud_timer_weak">%1$s · Слабость: %2$s</string>
+    <string name="party_btn_auto">АВТО</string>
+    <string name="party_btn_ult_short">УЛЬТА</string>
+    <string name="party_action_basic">Атака</string>
+    <string name="party_exit_lobby">К выбору этапа</string>
+    <string name="party_result_arena_title">Арена завершена · Ранг %1$s!</string>
+    <string name="party_result_victory">Победа отряда!</string>
+    <string name="party_result_defeat">Отряд пал</string>
+    <string name="party_result_damage">Нанесено урона: %1$d</string>
+    <string name="party_result_rewards">Награда: +%1$d монет · +%2$d опыта</string>
+    <string name="party_retry">Повторить бой</string>
+    <string name="party_stage_ruins_title">Экспедиция в Руины</string>
+    <string name="party_stage_ruins_desc">3 волны · 90 сек · Финальный босс Каменный Голем. Уязвимость к Огню.</string>
+    <string name="party_stage_forest_title">Засада в Лесу</string>
+    <string name="party_stage_forest_desc">3 волны · 90 сек · Хищные растения и босс Грозовой Дриада. Уязвимость ко Льду.</string>
+    <string name="party_stage_dragon_title">Логово Дракона Бездны</string>
+    <string name="party_stage_dragon_desc">3 волны · 90 сек · Элитные тени и Дракон Бездны. Уязвимость к Молнии.</string>
+    <string name="party_arena_golem_title">Арена: Страж Руин</string>
+    <string name="party_arena_golem_desc">60 сек · Бесконечный запас HP. Нанеси максимум урона для ранга SS! Уязвимость к Огню.</string>
+    <string name="party_arena_dragon_title">Арена: Дракон Бездны</string>
+    <string name="party_arena_dragon_desc">60 сек · Испытание на максимальный ДПС против Дракона. Уязвимость к Молнии.</string>
 </resources>

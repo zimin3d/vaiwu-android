@@ -1,0 +1,778 @@
+package su.neit.vaiwu.party
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import su.neit.vaiwu.Palette
+import su.neit.vaiwu.R
+import su.neit.vaiwu.VaiwuColors
+import su.neit.vaiwu.VaiwuPrimaryButton
+import su.neit.vaiwu.VaiwuRadius
+import su.neit.vaiwu.VaiwuSecondaryButton
+import su.neit.vaiwu.VaiwuSpacing
+import su.neit.vaiwu.combat.Element
+import su.neit.vaiwu.combat.elementColorArgb
+import su.neit.vaiwu.loadAssetBitmap
+import kotlin.math.ceil
+
+private const val NANOS_PER_SEC = 1_000_000_000f
+
+/**
+ * Pre-battle KonoSuba-style ATB Party lobby: choose Stage Waves (3 waves + boss)
+ * or 60-second Damage Arena, and assemble your `3 frontline + 2 reserve` squad.
+ */
+@Composable
+fun PartyBattleLobbyScreen(
+    selectedStage: PartyStageKind,
+    partyIds: List<Int>,
+    canStart: Boolean,
+    onSelectStage: (PartyStageKind) -> Unit,
+    onTogglePartyMember: (Int) -> Unit,
+    onStart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val charNames = stringArrayResource(R.array.character_names)
+    val portraits = remember { mutableStateMapOf<Int, Bitmap>() }
+    var activeTab by remember(selectedStage) { mutableStateOf(selectedStage.mode) }
+
+    LaunchedEffect(Unit) {
+        for (spec in PartyBattleCatalog.heroSpecs) {
+            val bmp = withContext(Dispatchers.IO) { loadAssetBitmap(context.applicationContext, "sprite_${spec.slug}_idle.png") }
+            if (bmp != null) portraits[spec.characterId] = bmp
+        }
+    }
+
+    val stagesInTab = remember(activeTab) { PartyStageKind.entries.filter { it.mode == activeTab } }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(VaiwuSpacing.screenPadding),
+        verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.medium),
+    ) {
+        Text(
+            text = stringResource(R.string.party_lobby_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        // Format selector: 3-Wave Stages vs 60s Damage Arena
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
+        ) {
+            ModeTabPill(
+                title = stringResource(R.string.party_mode_waves),
+                selected = activeTab == PartyBattleMode.StageWaves,
+                onClick = {
+                    activeTab = PartyBattleMode.StageWaves
+                    if (selectedStage.mode != PartyBattleMode.StageWaves) {
+                        onSelectStage(PartyStageKind.RuinsExpedition)
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+            ModeTabPill(
+                title = stringResource(R.string.party_mode_arena),
+                selected = activeTab == PartyBattleMode.DamageArena,
+                onClick = {
+                    activeTab = PartyBattleMode.DamageArena
+                    if (selectedStage.mode != PartyBattleMode.DamageArena) {
+                        onSelectStage(PartyStageKind.ArenaGolem)
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        // Stage cards
+        Column(verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.small)) {
+            for (stage in stagesInTab) {
+                val selected = stage == selectedStage
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable { onSelectStage(stage) },
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+                    ),
+                    border = BorderStroke(
+                        if (selected) 2.dp else 1.dp,
+                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(VaiwuSpacing.medium),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = stringResource(stageTitleRes(stage)),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = stringResource(stageDescRes(stage)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(VaiwuSpacing.small))
+                        Surface(
+                            shape = RoundedCornerShape(VaiwuRadius.chip),
+                            color = Color(elementColorArgb(stage.weakness)).copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, Color(elementColorArgb(stage.weakness))),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.party_weak_badge, elementNameRu(stage.weakness)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(elementColorArgb(stage.weakness)),
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3 + 2 Party Roster builder
+        Text(
+            text = stringResource(R.string.party_roster_title, partyIds.size, PartyBattleCatalog.MAX_PARTY_SIZE),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (slot in 0 until PartyBattleCatalog.MAX_PARTY_SIZE) {
+                val cid = partyIds.getOrNull(slot)
+                val isReserve = slot >= PartyBattleCatalog.FRONTLINE_SIZE
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(74.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = cid != null) { cid?.let(onTogglePartyMember) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isReserve) Color(Palette.Background) else Color(Palette.SurfaceVariant),
+                    border = BorderStroke(
+                        1.dp,
+                        if (cid != null) Color(elementColorArgb(PartyBattleCatalog.heroSpec(cid).element)) else Color(Palette.OutlineMuted),
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = if (isReserve) "Рез.${slot - 2}" else "Осн.${slot + 1}",
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val bmp = cid?.let { portraits[it] }
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
+                        Text(
+                            text = cid?.let { charNames.getOrElse(it) { "" } } ?: "—",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
+        // All 8 selectable characters (2 rows of 4)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PartyBattleCatalog.heroSpecs.chunked(4).forEach { rowSpecs ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (spec in rowSpecs) {
+                        val inParty = spec.characterId in partyIds
+                        val elemColor = Color(elementColorArgb(spec.element))
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onTogglePartyMember(spec.characterId) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (inParty) elemColor.copy(alpha = 0.20f) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(if (inParty) 2.dp else 1.dp, if (inParty) elemColor else MaterialTheme.colorScheme.outline),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                val bmp = portraits[spec.characterId]
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size(36.dp),
+                                    )
+                                }
+                                Text(
+                                    text = charNames.getOrElse(spec.characterId) { spec.slug },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = spec.roleLabelRu,
+                                    fontSize = 9.sp,
+                                    color = elemColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        VaiwuPrimaryButton(
+            text = stringResource(R.string.party_lobby_start),
+            onClick = onStart,
+            enabled = canStart && partyIds.size >= PartyBattleCatalog.FRONTLINE_SIZE,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * Live 60-FPS KonoSuba-style ATB Party Battle screen.
+ */
+@Composable
+fun PartyBattleScreen(
+    engine: PartyBattleEngine,
+    onSounds: (List<PartySoundEvent>) -> Unit,
+    onBattleFinished: (PartyBattleResult) -> Unit,
+    onRetry: () -> Unit,
+    onExitToLobby: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var snapshot by remember(engine) { mutableStateOf(engine.snapshot()) }
+    var settled by remember(engine) { mutableStateOf(false) }
+    val charNames = stringArrayResource(R.array.character_names)
+    val currentOnSounds by rememberUpdatedState(onSounds)
+    val currentOnFinished by rememberUpdatedState(onBattleFinished)
+
+    LaunchedEffect(engine) {
+        var lastNs = 0L
+        while (true) {
+            withFrameNanos { frameNs ->
+                if (lastNs != 0L) {
+                    val dt = (frameNs - lastNs) / NANOS_PER_SEC
+                    val sounds = engine.step(dt)
+                    if (sounds.isNotEmpty()) currentOnSounds(sounds)
+                    val snap = engine.snapshot()
+                    snapshot = snap
+                    if (!settled && engine.isFinished) {
+                        settled = true
+                        currentOnFinished(engine.buildResult())
+                    }
+                }
+                lastNs = frameNs
+            }
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(Color(Palette.Background))) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top HUD bar: Wave/Damage + Timer + Auto / Ult / 2x / Pause toggles
+            Surface(
+                color = Color(Palette.Surface).copy(alpha = 0.94f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        val headerText = if (snapshot.mode == PartyBattleMode.DamageArena) {
+                            val rank = PartyBattleCatalog.arenaRankForDamage(snapshot.totalDamageDealt, engine.heroLevel)
+                            stringResource(R.string.party_hud_arena_damage, snapshot.totalDamageDealt, rank.label)
+                        } else {
+                            stringResource(R.string.party_hud_wave, snapshot.waveIndex + 1, snapshot.totalWaves)
+                        }
+                        Text(
+                            text = headerText,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = VaiwuColors.accent,
+                        )
+                        val secs = ceil(snapshot.timeRemainingSec).toInt().coerceAtLeast(0)
+                        Text(
+                            text = stringResource(
+                                R.string.party_hud_timer_weak,
+                                "%d:%02d".format(secs / 60, secs % 60),
+                                elementNameRu(snapshot.stage.weakness),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        HudToggleChip(
+                            label = stringResource(R.string.party_btn_auto),
+                            active = snapshot.autoBattle,
+                            onClick = { engine.toggleAutoBattle(); snapshot = engine.snapshot() },
+                        )
+                        HudToggleChip(
+                            label = stringResource(R.string.party_btn_ult_short),
+                            active = snapshot.autoUlt,
+                            onClick = { engine.toggleAutoUlt(); snapshot = engine.snapshot() },
+                        )
+                        HudToggleChip(
+                            label = "${snapshot.speedMultiplier}×",
+                            active = snapshot.speedMultiplier > 1,
+                            onClick = { engine.toggleSpeed(); snapshot = engine.snapshot() },
+                        )
+                        HudToggleChip(
+                            label = if (snapshot.phase == PartyBattlePhase.Paused) "▶" else "II",
+                            active = snapshot.phase == PartyBattlePhase.Paused,
+                            onClick = {
+                                engine.setPaused(snapshot.phase != PartyBattlePhase.Paused)
+                                snapshot = engine.snapshot()
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Battlefield Canvas
+            PartyBattleCanvas(
+                snapshot = snapshot,
+                onSelectEnemy = { id ->
+                    engine.selectEnemy(id)
+                    snapshot = engine.snapshot()
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+
+            // Bottom KonoFan Command Dock: 3 heroine status cards + 4 action buttons
+            Surface(
+                color = Color(Palette.Surface),
+                border = BorderStroke(1.dp, Color(Palette.OutlineMuted)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    // 3 Heroine cards (HP + ATB + Super Gauge; tap card when Super == 100% to unleash Ult!)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (hero in snapshot.frontline) {
+                            val isActive = hero.slotIndex == snapshot.activeHeroSlot
+                            val ultReady = hero.alive && hero.superGauge >= PartyBattleCatalog.SUPER_MAX
+                            val elemColor = Color(elementColorArgb(hero.element))
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(enabled = ultReady) {
+                                        engine.triggerAction(hero.slotIndex, PartyActionSlot.Ultimate)
+                                        snapshot = engine.snapshot()
+                                    },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isActive) Color(Palette.SurfaceVariant) else Color(Palette.Background),
+                                border = BorderStroke(
+                                    if (ultReady || isActive) 2.dp else 1.dp,
+                                    when {
+                                        ultReady -> VaiwuColors.accent
+                                        isActive -> elemColor
+                                        else -> Color(Palette.OutlineMuted)
+                                    },
+                                ),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = charNames.getOrElse(hero.characterId) { hero.slug },
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = if (ultReady) "ULT!" else "${hero.hp}",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (ultReady) VaiwuColors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { (hero.hp.toFloat() / hero.maxHp.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                                        color = Color(Palette.Secondary),
+                                        trackColor = Color(Palette.Surface),
+                                    )
+                                    LinearProgressIndicator(
+                                        progress = { hero.atb.coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                                        color = Color(0xFF63B8FFL),
+                                        trackColor = Color(Palette.Surface),
+                                    )
+                                    LinearProgressIndicator(
+                                        progress = { (hero.superGauge / PartyBattleCatalog.SUPER_MAX).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                                        color = if (ultReady) VaiwuColors.accent else elemColor,
+                                        trackColor = Color(Palette.Surface),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Active Heroine's 4 Action Buttons
+                    val activeHero = snapshot.frontline.firstOrNull { it.slotIndex == snapshot.activeHeroSlot }
+                        ?: snapshot.frontline.firstOrNull { it.alive && it.superGauge >= PartyBattleCatalog.SUPER_MAX }
+                    val spec = activeHero?.let { PartyBattleCatalog.heroSpec(it.characterId) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        ActionSkillButton(
+                            title = spec?.basicAttack?.nameRu ?: stringResource(R.string.party_action_basic),
+                            subtitle = stringResource(R.string.party_action_basic),
+                            enabled = activeHero != null && activeHero.atb >= 1f && snapshot.cutIn == null,
+                            accent = Color(Palette.Primary),
+                            onClick = {
+                                activeHero?.let { engine.triggerAction(it.slotIndex, PartyActionSlot.Basic) }
+                                snapshot = engine.snapshot()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ActionSkillButton(
+                            title = spec?.skill1?.nameRu ?: "Навык 1",
+                            subtitle = if (activeHero != null && activeHero.skill1Cd > 0f) "${ceil(activeHero.skill1Cd).toInt()}с" else "КД OK",
+                            enabled = activeHero != null && activeHero.atb >= 1f && activeHero.skill1Cd <= 0f && snapshot.cutIn == null,
+                            accent = spec?.let { Color(elementColorArgb(it.skill1.element)) } ?: Color(Palette.Secondary),
+                            onClick = {
+                                activeHero?.let { engine.triggerAction(it.slotIndex, PartyActionSlot.Skill1) }
+                                snapshot = engine.snapshot()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ActionSkillButton(
+                            title = spec?.skill2?.nameRu ?: "Навык 2",
+                            subtitle = if (activeHero != null && activeHero.skill2Cd > 0f) "${ceil(activeHero.skill2Cd).toInt()}с" else "КД OK",
+                            enabled = activeHero != null && activeHero.atb >= 1f && activeHero.skill2Cd <= 0f && snapshot.cutIn == null,
+                            accent = spec?.let { Color(elementColorArgb(it.skill2.element)) } ?: Color(Palette.Secondary),
+                            onClick = {
+                                activeHero?.let { engine.triggerAction(it.slotIndex, PartyActionSlot.Skill2) }
+                                snapshot = engine.snapshot()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ActionSkillButton(
+                            title = spec?.ultimate?.nameRu ?: "УЛЬТА",
+                            subtitle = "${activeHero?.superGauge?.toInt() ?: 0}%",
+                            enabled = activeHero != null && activeHero.superGauge >= PartyBattleCatalog.SUPER_MAX && snapshot.cutIn == null,
+                            accent = VaiwuColors.accent,
+                            onClick = {
+                                activeHero?.let { engine.triggerAction(it.slotIndex, PartyActionSlot.Ultimate) }
+                                snapshot = engine.snapshot()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Pause / Result overlay
+        if (snapshot.phase == PartyBattlePhase.Paused) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(0.82f),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(VaiwuSpacing.large),
+                        verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.medium),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.survival_paused_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        VaiwuPrimaryButton(
+                            text = stringResource(R.string.survival_resume),
+                            onClick = { engine.setPaused(false); snapshot = engine.snapshot() },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        VaiwuSecondaryButton(
+                            text = stringResource(R.string.party_exit_lobby),
+                            onClick = onExitToLobby,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        } else if (engine.isFinished) {
+            val result = remember(snapshot.phase) { engine.buildResult() }
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(0.86f),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(2.dp, if (result.victory) VaiwuColors.accent else MaterialTheme.colorScheme.error),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(VaiwuSpacing.large),
+                        verticalArrangement = Arrangement.spacedBy(VaiwuSpacing.small),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        val title = when {
+                            result.mode == PartyBattleMode.DamageArena ->
+                                stringResource(R.string.party_result_arena_title, result.arenaRank?.label ?: "C")
+                            result.victory -> stringResource(R.string.party_result_victory)
+                            else -> stringResource(R.string.party_result_defeat)
+                        }
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (result.victory) VaiwuColors.accent else MaterialTheme.colorScheme.error,
+                        )
+                        if (result.mode == PartyBattleMode.StageWaves && result.victory) {
+                            Text(
+                                text = "★".repeat(result.stars) + "☆".repeat(3 - result.stars),
+                                fontSize = 24.sp,
+                                color = VaiwuColors.accent,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.party_result_damage, result.totalDamageDealt),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            text = stringResource(R.string.party_result_rewards, result.coinsEarned, result.xpEarned),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(Palette.Secondary),
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        VaiwuPrimaryButton(
+                            text = stringResource(R.string.party_retry),
+                            onClick = onRetry,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        VaiwuSecondaryButton(
+                            text = stringResource(R.string.party_exit_lobby),
+                            onClick = onExitToLobby,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeTabPill(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.clip(RoundedCornerShape(VaiwuRadius.pill)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(VaiwuRadius.pill),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudToggleChip(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = if (active) MaterialTheme.colorScheme.primary else Color(Palette.Background),
+        border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else Color(Palette.OutlineMuted)),
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+        )
+    }
+}
+
+@Composable
+private fun ActionSkillButton(
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = accent.copy(alpha = 0.24f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = Color(Palette.Background),
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+        ),
+        border = BorderStroke(1.dp, if (enabled) accent else Color(Palette.OutlineMuted)),
+        modifier = modifier.height(50.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = title,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                fontSize = 9.sp,
+                color = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun stageTitleRes(stage: PartyStageKind): Int = when (stage) {
+    PartyStageKind.RuinsExpedition -> R.string.party_stage_ruins_title
+    PartyStageKind.ForestAmbush -> R.string.party_stage_forest_title
+    PartyStageKind.DragonLair -> R.string.party_stage_dragon_title
+    PartyStageKind.ArenaGolem -> R.string.party_arena_golem_title
+    PartyStageKind.ArenaDragon -> R.string.party_arena_dragon_title
+}
+
+private fun stageDescRes(stage: PartyStageKind): Int = when (stage) {
+    PartyStageKind.RuinsExpedition -> R.string.party_stage_ruins_desc
+    PartyStageKind.ForestAmbush -> R.string.party_stage_forest_desc
+    PartyStageKind.DragonLair -> R.string.party_stage_dragon_desc
+    PartyStageKind.ArenaGolem -> R.string.party_arena_golem_desc
+    PartyStageKind.ArenaDragon -> R.string.party_arena_dragon_desc
+}
+
+private fun elementNameRu(element: Element): String = when (element) {
+    Element.Fire -> "Огонь"
+    Element.Water -> "Вода"
+    Element.Wind -> "Ветер"
+    Element.Earth -> "Земля"
+    Element.Light -> "Свет"
+    Element.Dark -> "Тьма"
+    Element.None -> "Нет"
+}

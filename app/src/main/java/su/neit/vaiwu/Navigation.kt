@@ -47,7 +47,7 @@ val AppScreen.isFocusScreen: Boolean
 val AppScreen.parentScreen: AppScreen
     get() = when (this) {
         AppScreen.Shop -> AppScreen.Home
-        AppScreen.Rps, AppScreen.MiniGame, AppScreen.Battle, AppScreen.Survival -> AppScreen.Games
+        AppScreen.Rps, AppScreen.MiniGame, AppScreen.Battle, AppScreen.Survival, AppScreen.PartyBattle -> AppScreen.Games
         AppScreen.Settings -> AppScreen.Home
         AppScreen.Heroines -> AppScreen.Settings
         AppScreen.Help -> AppScreen.Settings
@@ -104,10 +104,12 @@ fun isTacticalRoundActive(
     miniGame: MiniGameState?,
     tacticalBattle: TacticalBattleSession?,
     survivalActive: Boolean = false,
+    partyBattleActive: Boolean = false,
 ): Boolean = when (screen) {
     AppScreen.Rps -> rpsResult == null
     AppScreen.MiniGame -> miniGame != null && !miniGame.finished
     AppScreen.Battle -> tacticalBattle != null && (!tacticalBattle.isOver || tacticalBattle.awaitingRest)
     AppScreen.Survival -> survivalActive
+    AppScreen.PartyBattle -> partyBattleActive
     else -> false
 }

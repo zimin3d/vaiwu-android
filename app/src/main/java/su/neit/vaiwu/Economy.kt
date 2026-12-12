@@ -64,6 +64,7 @@ enum class AppScreen {
     MiniGame,
     Battle,
     Survival,
+    PartyBattle,
     Settings,
     Heroines,
     Help,

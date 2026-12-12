@@ -174,6 +174,22 @@ class NavigationTest {
     }
 
     @Test
+    fun partyBattleScreenNavigationAndActiveRoundGuard() {
+        assertEquals(null, AppScreen.PartyBattle.tab)
+        assertEquals(true, AppScreen.PartyBattle.isFocusScreen)
+        assertEquals(AppScreen.Games, AppScreen.PartyBattle.parentScreen)
+        assertEquals(AppScreen.Games, backTarget(AppScreen.PartyBattle, listOf(AppScreen.Games)))
+        assertEquals(
+            true,
+            isTacticalRoundActive(AppScreen.PartyBattle, null, null, null, partyBattleActive = true),
+        )
+        assertEquals(
+            false,
+            isTacticalRoundActive(AppScreen.PartyBattle, null, null, null, partyBattleActive = false),
+        )
+    }
+
+    @Test
     fun progressScreenIsFocusScreenWithPetParent() {
         assertEquals(null, AppScreen.Progress.tab)
         assertEquals(true, AppScreen.Progress.isFocusScreen)
