@@ -24,17 +24,17 @@ class PartyBattleEngineTest {
     fun elementalMultiplierAwardsWeaknessAndResistance() {
         assertEquals(
             1.5f,
-            PartyBattleCatalog.elementalMultiplier(Element.Fire, weakness = Element.Fire, resistance = Element.Ice),
+            PartyBattleCatalog.elementalMultiplier(Element.Fire, weakness = Element.Fire, resistance = Element.Water),
             0.001f,
         )
         assertEquals(
             0.75f,
-            PartyBattleCatalog.elementalMultiplier(Element.Ice, weakness = Element.Fire, resistance = Element.Ice),
+            PartyBattleCatalog.elementalMultiplier(Element.Water, weakness = Element.Fire, resistance = Element.Water),
             0.001f,
         )
         assertEquals(
             1.0f,
-            PartyBattleCatalog.elementalMultiplier(Element.Lightning, weakness = Element.Fire, resistance = Element.Ice),
+            PartyBattleCatalog.elementalMultiplier(Element.Wind, weakness = Element.Fire, resistance = Element.Water),
             0.001f,
         )
     }

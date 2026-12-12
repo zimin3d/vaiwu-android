@@ -934,13 +934,13 @@
     <string name="party_result_rewards">Награда: +%1$d монет · +%2$d опыта</string>
     <string name="party_retry">Повторить бой</string>
     <string name="party_stage_ruins_title">Экспедиция в Руины</string>
-    <string name="party_stage_ruins_desc">3 волны · 90 сек · Финальный босс Каменный Голем. Уязвимость к Огню.</string>
+    <string name="party_stage_ruins_desc">3 волны · 90 сек · Финальный босс Каменный Голем. Уязвимость к Воде.</string>
     <string name="party_stage_forest_title">Засада в Лесу</string>
-    <string name="party_stage_forest_desc">3 волны · 90 сек · Хищные растения и босс Грозовой Дриада. Уязвимость ко Льду.</string>
+    <string name="party_stage_forest_desc">3 волны · 90 сек · Хищные растения и босс Дракон Бездны. Уязвимость к Огню.</string>
     <string name="party_stage_dragon_title">Логово Дракона Бездны</string>
-    <string name="party_stage_dragon_desc">3 волны · 90 сек · Элитные тени и Дракон Бездны. Уязвимость к Молнии.</string>
+    <string name="party_stage_dragon_desc">3 волны · 90 сек · Элитные тени и Дракон Бездны. Уязвимость к Свету.</string>
     <string name="party_arena_golem_title">Арена: Страж Руин</string>
-    <string name="party_arena_golem_desc">60 сек · Бесконечный запас HP. Нанеси максимум урона для ранга SS! Уязвимость к Огню.</string>
+    <string name="party_arena_golem_desc">60 сек · Бесконечный запас HP. Нанеси максимум урона для ранга SS! Уязвимость к Ветру.</string>
     <string name="party_arena_dragon_title">Арена: Дракон Бездны</string>
-    <string name="party_arena_dragon_desc">60 сек · Испытание на максимальный ДПС против Дракона. Уязвимость к Молнии.</string>
+    <string name="party_arena_dragon_desc">60 сек · Испытание на максимальный ДПС против Дракона. Уязвимость к Свету.</string>
 </resources>
