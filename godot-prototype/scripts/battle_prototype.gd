@@ -436,18 +436,18 @@ func _process(delta: float) -> void:
 		h["atb"] = minf(1.0, h["atb"] + delta * 0.28)
 		var spr: Sprite2D = h["sprite"]
 		var root: Node2D = h["root"]
-		if h["atk_timer"] > 0.0:
-			h["atk_timer"] = maxf(0.0, h["atk_timer"] - delta)
-			var p := 1.0 - (h["atk_timer"] / 0.64)
+		if float(h["atk_timer"]) > 0.0:
+			h["atk_timer"] = maxf(0.0, float(h["atk_timer"]) - delta)
+			var p: float = 1.0 - (float(h["atk_timer"]) / 0.64)
 			var atk: Array = h["attack"]
 			if atk.size() > 0:
 				spr.texture = atk[clampi(int(p * atk.size()), 0, atk.size() - 1)]
-			root.position = h["base_pos"] + Vector2(-sin(p * PI) * 165.0, 0)
+			root.position = (h["base_pos"] as Vector2) + Vector2(-sin(p * PI) * 165.0, 0)
 		else:
 			var idle: Array = h["idle"]
 			if idle.size() > 0:
 				spr.texture = idle[(int(_elapsed * 7.5) + i * 2) % idle.size()]
-			root.position = h["base_pos"]
+			root.position = h["base_pos"] as Vector2
 
 	if _auto_battle and not _heroes.is_empty():
 		var ah: Dictionary = _heroes[_active_hero_idx]

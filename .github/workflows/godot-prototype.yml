@@ -49,6 +49,7 @@ jobs:
           cd godot-prototype
           mkdir -p build
           godot --headless --import --quit || true
+          godot --headless --check-only --script res://scripts/battle_prototype.gd
           godot --headless --verbose --export-debug "Android" build/vaiwu-godot-prototype.apk
           ls -lh build/vaiwu-godot-prototype.apk
 
