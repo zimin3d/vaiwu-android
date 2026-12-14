@@ -135,7 +135,7 @@ func _make_floor_tex(base_col: Color, line_col: Color) -> ImageTexture:
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	for y in sz:
 		for x in sz:
-			var border := (x < 4 or y < 4 or abs(x - 128) < 2 or abs(y - 128) < 2)
+			var border: bool = (x < 4 or y < 4 or absi(x - 128) < 2 or absi(y - 128) < 2)
 			var noise := sin(float(x) * 0.17) * cos(float(y) * 0.19) * 0.04
 			var col := Color(
 				clampf(base_col.r + noise, 0.0, 1.0),
