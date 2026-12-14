@@ -15,3 +15,7 @@
   ```
 - This machine has no local Java/Android SDK. Use the `Android APK` GitHub Actions workflow and wait for its final result. The workflow must run both native host tests and Android unit tests successfully.
 - A static review, compilation alone, or a partially passing test suite is not sufficient completion evidence.
+
+## Art & battle animation generation
+
+- For generating side-view ¾ (left-facing) character battle animations (`Idle` + `Attack`) on local ComfyUI, follow the canonical template and pipeline in `docs/battle-animation-generation-template.md`.
