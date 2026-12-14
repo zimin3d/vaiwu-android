@@ -25,9 +25,9 @@ const HERO_SLOTS_3D := [
 ]
 
 const ENEMY_SLOTS_3D := [
-	{"name": "Slime", "base": "monster_slime", "pos": Vector3(-3.70, 0.0, -0.45), "fly": 0.0,  "pixel_size": 0.0046, "hp": 380.0},
-	{"name": "Golem", "base": "monster_golem", "pos": Vector3(-2.10, 0.0,  0.60), "fly": 0.0,  "pixel_size": 0.0058, "hp": 580.0},
-	{"name": "Bat",   "base": "monster_bat",   "pos": Vector3(-2.95, 0.0, -1.05), "fly": 1.15, "pixel_size": 0.0042, "hp": 320.0},
+	{"name": "Slime", "base": "monster_slime", "pos": Vector3(-3.70, 0.0, -0.45), "fly": 0.0,  "height": 1.35, "hp": 380.0},
+	{"name": "Golem", "base": "monster_golem", "pos": Vector3(-2.10, 0.0,  0.60), "fly": 0.0,  "height": 2.05, "hp": 580.0},
+	{"name": "Bat",   "base": "monster_bat",   "pos": Vector3(-2.95, 0.0, -1.05), "fly": 1.15, "height": 1.15, "hp": 320.0},
 ]
 
 var _cam: Camera3D
@@ -162,10 +162,10 @@ func _build_arena_3d() -> void:
 	_floor_mesh.material_override = _floor_mat
 	add_child(_floor_mesh)
 
-	# Huge 3D parallax backdrop behind the floor
+	# Huge 3D parallax backdrop behind the floor (edge-to-edge, meeting the floor)
 	_bg_sprite = Sprite3D.new()
-	_bg_sprite.position = Vector3(0.0, 3.65, -4.4)
-	_bg_sprite.pixel_size = 0.0115
+	_bg_sprite.position = Vector3(0.0, 3.15, -4.3)
+	_bg_sprite.pixel_size = 0.0168
 	_bg_sprite.shaded = false
 	add_child(_bg_sprite)
 
@@ -266,11 +266,18 @@ func _spawn_squad() -> void:
 		add_child(root)
 
 		var sh := Sprite3D.new()
-		sh.texture = shadow_tex
-		sh.rotation_degrees = Vector3(-90, 0, 0)
+		if idle_frames.size() > 0:
+			sh.texture = idle_frames[0]
+		sh.pixel_size = 0.0068
+		sh.centered = true
+		sh.offset = Vector2(0, 198.0)
+		sh.rotation_degrees = Vector3(-90.0, 18.0, 0.0)
+		sh.scale = Vector3(1.0, 0.44, 1.0)
 		sh.position = Vector3(0, 0.015, 0)
-		sh.pixel_size = 0.012
+		sh.modulate = Color(0.03, 0.02, 0.08, 0.42)
 		sh.shaded = false
+		sh.double_sided = true
+		sh.render_priority = 1
 		root.add_child(sh)
 
 		var spr := Sprite3D.new()
@@ -293,6 +300,7 @@ func _spawn_squad() -> void:
 			"attack": atk_frames,
 			"root": root,
 			"sprite": spr,
+			"shadow": sh,
 			"base_pos": base_pos,
 			"hp": 220.0,
 			"max_hp": 220.0,
@@ -329,21 +337,32 @@ func _spawn_enemies() -> void:
 		root.position = base_pos
 		add_child(root)
 
+		var target_h := float(d["height"])
+		var init_tex: Texture2D = frames[0] if frames.size() > 0 else null
+		var init_ps: float = target_h / float(init_tex.get_height()) if init_tex != null else 0.005
+		var init_off: float = float(init_tex.get_height()) * 0.44 if init_tex != null else 155.0
+
 		var sh := Sprite3D.new()
-		sh.texture = shadow_tex
-		sh.rotation_degrees = Vector3(-90, 0, 0)
-		sh.position = Vector3(0, 0.015, 0)
-		sh.pixel_size = 0.010 if fly > 0.0 else 0.013
+		sh.texture = init_tex
+		sh.flip_h = true
+		sh.centered = true
+		sh.offset = Vector2(0, init_off)
+		sh.pixel_size = init_ps
+		sh.rotation_degrees = Vector3(-90.0, 18.0, 0.0)
+		sh.scale = Vector3(0.85, 0.36, 1.0) if fly > 0.0 else Vector3(1.0, 0.44, 1.0)
+		sh.position = Vector3(0, 0.015, -0.22 if fly > 0.0 else 0.0)
+		sh.modulate = Color(0.03, 0.02, 0.08, 0.25 if fly > 0.0 else 0.42)
 		sh.shaded = false
+		sh.double_sided = true
+		sh.render_priority = 1
 		root.add_child(sh)
 
 		var spr := Sprite3D.new()
-		if frames.size() > 0:
-			spr.texture = frames[0]
-		spr.pixel_size = float(d["pixel_size"])
+		spr.texture = init_tex
+		spr.pixel_size = init_ps
 		spr.flip_h = true # face right toward heroines
 		spr.centered = true
-		spr.offset = Vector2(0, 155.0)
+		spr.offset = Vector2(0, init_off)
 		spr.position = Vector3(0, fly, 0)
 		spr.shaded = false
 		spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
@@ -354,6 +373,8 @@ func _spawn_enemies() -> void:
 			"frames": frames,
 			"root": root,
 			"sprite": spr,
+			"shadow": sh,
+			"height": target_h,
 			"base_pos": base_pos,
 			"fly": fly,
 			"hp": float(d["hp"]),
@@ -710,6 +731,8 @@ func _process(delta: float) -> void:
 			if idle.size() > 0:
 				spr.texture = idle[(int(_elapsed * 7.5) + i * 2) % idle.size()]
 			root.position = h["base_pos"] as Vector3
+		var hsh: Sprite3D = h["shadow"]
+		hsh.texture = spr.texture
 
 	if _auto_battle and not _heroes.is_empty():
 		var ah: Dictionary = _heroes[_active_hero_idx]
@@ -728,7 +751,18 @@ func _process(delta: float) -> void:
 		var e: Dictionary = _enemies[i]
 		var frames: Array = e["frames"]
 		if frames.size() > 0:
-			e["sprite"].texture = frames[(int(_elapsed * 5.2) + i) % frames.size()]
+			var tex: Texture2D = frames[(int(_elapsed * 5.2) + i) % frames.size()]
+			var espr: Sprite3D = e["sprite"]
+			var esh: Sprite3D = e["shadow"]
+			var th: float = float(e["height"])
+			var ps: float = th / float(tex.get_height())
+			var off_y: float = float(tex.get_height()) * 0.44
+			espr.texture = tex
+			espr.pixel_size = ps
+			espr.offset = Vector2(0, off_y)
+			esh.texture = tex
+			esh.pixel_size = ps
+			esh.offset = Vector2(0, off_y)
 		var bob := sin(_elapsed * 3.4 + i * 1.4) * (0.14 if float(e["fly"]) > 0.0 else 0.03)
 		e["sprite"].position.y = float(e["fly"]) + bob
 		e["atb"] = minf(1.0, float(e["atb"]) + dt * 0.16)
