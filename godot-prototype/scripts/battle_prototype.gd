@@ -19,15 +19,15 @@ const STAGE_BGS := [
 const STAGE_NAMES := ["Ruins", "Forest", "Dragon Lair"]
 
 const HERO_SLOTS := [
-	Vector2(1240, 690),
-	Vector2(1460, 810),
-	Vector2(1660, 710),
+	Vector2(1240, 760),
+	Vector2(1470, 835),
+	Vector2(1680, 780),
 ]
 
 const ENEMY_DEFS := [
-	{"name": "Slime", "base": "monster_slime", "pos": Vector2(310, 700), "scale": 0.42, "hp": 360.0},
-	{"name": "Golem", "base": "monster_golem", "pos": Vector2(560, 800), "scale": 0.55, "hp": 540.0},
-	{"name": "Bat",   "base": "monster_bat",   "pos": Vector2(430, 560), "scale": 0.40, "hp": 320.0},
+	{"name": "Slime", "base": "monster_slime", "pos": Vector2(300, 775), "scale": 0.56, "hp": 360.0},
+	{"name": "Golem", "base": "monster_golem", "pos": Vector2(560, 830), "scale": 0.70, "hp": 540.0},
+	{"name": "Bat",   "base": "monster_bat",   "pos": Vector2(430, 620), "scale": 0.48, "hp": 320.0},
 ]
 
 var _cam: Camera2D
