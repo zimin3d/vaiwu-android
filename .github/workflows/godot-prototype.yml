@@ -27,7 +27,7 @@ jobs:
           KEYSTORE_PATH="$HOME/debug.keystore"
           keytool -genkeypair -v -keystore "$KEYSTORE_PATH" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           echo "JAVA_DIR=$JAVA_DIR SDK_DIR=$SDK_DIR"
-          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
@@ -37,6 +37,7 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           EOF
+          cp "$HOME/.config/godot/editor_settings-4.tres" "$HOME/.config/godot/editor_settings-4.3.tres"
           cat >> godot-prototype/export_presets.cfg <<EOF
           keystore/debug="$KEYSTORE_PATH"
           keystore/debug_user="androiddebugkey"
