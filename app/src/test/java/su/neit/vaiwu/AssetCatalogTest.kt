@@ -131,4 +131,15 @@ class AssetCatalogTest {
         }
         assertEquals("Every party heroine must ship 8 battle idle frames: $incomplete", emptyList<String>(), incomplete)
     }
+
+    @Test
+    fun everyPartyHeroineHasEightBattleAttackFrames() {
+        val available = assets.list()?.toSet().orEmpty()
+        val incomplete = su.neit.vaiwu.party.PartyBattleCatalog.heroSpecs.mapNotNull { spec ->
+            val base = "sprite_${spec.slug}_battle_attack"
+            val count = resolveSpriteFrames(base, available).size
+            if (count < 8) "$base=$count" else null
+        }
+        assertEquals("Every party heroine must ship 8 battle attack frames: $incomplete", emptyList<String>(), incomplete)
+    }
 }
