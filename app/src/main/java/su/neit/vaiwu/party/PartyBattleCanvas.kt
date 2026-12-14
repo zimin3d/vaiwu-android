@@ -315,18 +315,17 @@ fun PartyBattleCanvas(
                 val drawW = (effectiveH * aspect).roundToInt().coerceAtLeast(32)
                 val drawH = effectiveH.roundToInt().coerceAtLeast(32)
                 val bob = if (hero.alive && !isMultiFrameAnim) sin(snapshot.elapsedSec * 3.0f + hero.slotIndex * 1.2f) * 2.5f else 0f
-                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(foot.x, foot.y - drawH * 0.5f)) {
-                    drawImage(
-                        image = bmp.asImageBitmap(),
-                        dstOffset = IntOffset((foot.x - drawW * 0.5f).roundToInt(), (foot.y - drawH + footPadY + bob).roundToInt()),
-                        dstSize = IntSize(drawW, drawH),
-                        alpha = when {
-                            !hero.alive -> 0.42f
-                            hero.hitFlash -> 0.55f
-                            else -> 1f
-                        },
-                    )
-                }
+                // Battle hero sprites are authored facing left toward the enemy wave (no horizontal flip)
+                drawImage(
+                    image = bmp.asImageBitmap(),
+                    dstOffset = IntOffset((foot.x - drawW * 0.5f).roundToInt(), (foot.y - drawH + footPadY + bob).roundToInt()),
+                    dstSize = IntSize(drawW, drawH),
+                    alpha = when {
+                        !hero.alive -> 0.42f
+                        hero.hitFlash -> 0.55f
+                        else -> 1f
+                    },
+                )
             }
         }
 
