@@ -334,7 +334,7 @@ class PartyBattleEngine(
     }
 
     private fun executeHeroSkill(hero: HeroState, skill: PartySkillDef, isUltimate: Boolean) {
-        hero.attackAnimSec = 0.28f
+        hero.attackAnimSec = HERO_ATTACK_ANIM_SEC
         if (!isUltimate) {
             val gain = skill.superGain * (1f + hero.superBonusPct / 100f)
             hero.superGauge = (hero.superGauge + gain).coerceAtMost(PartyBattleCatalog.SUPER_MAX)
@@ -759,5 +759,6 @@ class PartyBattleEngine(
         private const val BASE_HERO_ATB_RATE = 0.28f
         private const val BASE_ENEMY_ATB_RATE = 0.21f
         private const val CUT_IN_DURATION_SEC = 0.90f
+        const val HERO_ATTACK_ANIM_SEC = 0.62f
     }
 }

@@ -56,11 +56,23 @@ fun PartyBattleCanvas(
     val currentSnapshot by rememberUpdatedState(snapshot)
     val currentOnSelect by rememberUpdatedState(onSelectEnemy)
 
+    val availableAssets = remember {
+        runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
+    }
     val enemyFramesByKind = remember(snapshot.stage) {
-        val available = runCatching { context.assets.list("")?.toSet().orEmpty() }.getOrDefault(emptySet())
         snapshot.enemies.map { it.kind }.distinct().associateWith { kind ->
             val base = kind.assetFile.removeSuffix(".png")
-            resolveSpriteFrames(base, available).ifEmpty { listOf(kind.assetFile) }
+            resolveSpriteFrames(base, availableAssets).ifEmpty { listOf(kind.assetFile) }
+        }
+    }
+    val heroBattleIdleBySlug = remember(snapshot.frontline) {
+        snapshot.frontline.map { it.slug }.distinct().associateWith { slug ->
+            resolveSpriteFrames("sprite_${slug}_battle_idle", availableAssets)
+        }
+    }
+    val heroBattleAttackBySlug = remember(snapshot.frontline) {
+        snapshot.frontline.map { it.slug }.distinct().associateWith { slug ->
+            resolveSpriteFrames("sprite_${slug}_battle_attack", availableAssets)
         }
     }
 
@@ -71,6 +83,8 @@ fun PartyBattleCanvas(
                 add("sprite_${it.slug}_idle.png")
                 add("sprite_${it.slug}_happy.png")
                 add("sprite_${it.slug}_dead.png")
+                addAll(heroBattleIdleBySlug[it.slug].orEmpty())
+                addAll(heroBattleAttackBySlug[it.slug].orEmpty())
             }
             snapshot.enemies.forEach { e ->
                 val frames = enemyFramesByKind[e.kind].orEmpty()
@@ -240,7 +254,12 @@ fun PartyBattleCanvas(
         for (hero in snapshot.frontline.sortedBy { heroSlotFoot(it.slotIndex, w, geom).y }) {
             val baseFoot = heroSlotFoot(hero.slotIndex, w, geom)
             val depthScale = heroSlotDepthScale(hero.slotIndex)
-            val lungeX = if (hero.attackAnim > 0f) -sin((hero.attackAnim / 0.28f) * PI).toFloat() * w * 0.065f else 0f
+            val attackProgress = if (hero.attackAnim > 0f) {
+                (1f - hero.attackAnim / PartyBattleEngine.HERO_ATTACK_ANIM_SEC).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val lungeX = if (hero.attackAnim > 0f) -sin(attackProgress * PI).toFloat() * w * 0.065f else 0f
             val foot = Offset(baseFoot.x + lungeX + shakeX, baseFoot.y + shakeY)
             val spriteH = unitH * 1.08f * depthScale
 
@@ -268,21 +287,38 @@ fun PartyBattleCanvas(
                 drawCircle(auraColor.copy(alpha = 0.16f), radius = spriteH * 0.44f, center = Offset(foot.x, foot.y - spriteH * 0.48f))
             }
 
+            val battleAttackFrames = heroBattleAttackBySlug[hero.slug].orEmpty()
+            val battleIdleFrames = heroBattleIdleBySlug[hero.slug].orEmpty()
+            val isMultiFrameAnim = hero.alive && (
+                (hero.attackAnim > 0f && battleAttackFrames.isNotEmpty()) ||
+                    (hero.attackAnim <= 0f && battleIdleFrames.isNotEmpty())
+                )
             val heroAsset = when {
                 !hero.alive -> "sprite_${hero.slug}_dead.png"
+                hero.attackAnim > 0f && battleAttackFrames.isNotEmpty() -> {
+                    val fIdx = (attackProgress * battleAttackFrames.size).toInt().coerceIn(0, battleAttackFrames.lastIndex)
+                    battleAttackFrames[fIdx]
+                }
                 hero.attackAnim > 0f -> "sprite_${hero.slug}_happy.png"
+                battleIdleFrames.isNotEmpty() -> {
+                    val fIdx = ((snapshot.elapsedSec * 7.5f).toInt() + hero.slotIndex * 2) % battleIdleFrames.size
+                    battleIdleFrames[fIdx]
+                }
                 else -> "sprite_${hero.slug}_idle.png"
             }
             val bmp = bitmaps[heroAsset] ?: bitmaps["sprite_${hero.slug}_idle.png"]
             if (bmp != null && bmp.height > 0) {
                 val aspect = bmp.width.toFloat() / bmp.height.toFloat()
-                val drawW = (spriteH * aspect).roundToInt().coerceAtLeast(32)
-                val drawH = spriteH.roundToInt().coerceAtLeast(32)
-                val bob = if (hero.alive) sin(snapshot.elapsedSec * 3.0f + hero.slotIndex * 1.2f) * 2.5f else 0f
+                // Multi-frame animation frames include ~15% motion margin around the character
+                val effectiveH = if (isMultiFrameAnim) spriteH * 1.18f else spriteH
+                val footPadY = if (isMultiFrameAnim) effectiveH * 0.055f else 0f
+                val drawW = (effectiveH * aspect).roundToInt().coerceAtLeast(32)
+                val drawH = effectiveH.roundToInt().coerceAtLeast(32)
+                val bob = if (hero.alive && !isMultiFrameAnim) sin(snapshot.elapsedSec * 3.0f + hero.slotIndex * 1.2f) * 2.5f else 0f
                 scale(scaleX = -1f, scaleY = 1f, pivot = Offset(foot.x, foot.y - drawH * 0.5f)) {
                     drawImage(
                         image = bmp.asImageBitmap(),
-                        dstOffset = IntOffset((foot.x - drawW * 0.5f).roundToInt(), (foot.y - drawH + bob).roundToInt()),
+                        dstOffset = IntOffset((foot.x - drawW * 0.5f).roundToInt(), (foot.y - drawH + footPadY + bob).roundToInt()),
                         dstSize = IntSize(drawW, drawH),
                         alpha = when {
                             !hero.alive -> 0.42f
