@@ -1,0 +1,34 @@
+name: Godot Prototype APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'godot-prototype/**'
+      - '.github/workflows/godot-prototype.yml'
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Import and export Godot Android APK
+        run: |
+          cd godot-prototype
+          mkdir -p build
+          godot --headless --import --quit || true
+          godot --headless --verbose --export-debug "Android" build/vaiwu-godot-prototype.apk
+          ls -lh build/vaiwu-godot-prototype.apk
+
+      - name: Upload Godot Prototype APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: vaiwu-godot-prototype-apk
+          path: godot-prototype/build/vaiwu-godot-prototype.apk
+          if-no-files-found: error
