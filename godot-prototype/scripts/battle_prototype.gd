@@ -1,14 +1,14 @@
 extends Node3D
 
 const ALL_HEROINES := [
-	{"slug": "rin",     "name": "Rin",     "role": "Fire AoE",     "color": Color(1.00, 0.42, 0.30), "ult": "CRIMSON EXPLOSION!"},
-	{"slug": "akane",   "name": "Akane",   "role": "Fire Claw",    "color": Color(1.00, 0.56, 0.22), "ult": "BLAZING FOX FANG!"},
-	{"slug": "vesper",  "name": "Vesper",  "role": "Dark Hex",     "color": Color(0.72, 0.36, 1.00), "ult": "ABYSSAL ECLIPSE!"},
-	{"slug": "aoi",     "name": "Aoi",     "role": "Water Mage",   "color": Color(0.30, 0.76, 1.00), "ult": "TIDAL TEMPEST!"},
-	{"slug": "hina",    "name": "Hina",    "role": "Wind Striker", "color": Color(0.42, 0.92, 0.58), "ult": "GALE PALM STORM!"},
-	{"slug": "yuki",    "name": "Yuki",    "role": "Sakura Heal",  "color": Color(0.84, 0.62, 1.00), "ult": "SAKURA BLESSING!"},
-	{"slug": "unicorn", "name": "Unicorn", "role": "Light Buff",   "color": Color(1.00, 0.90, 0.44), "ult": "STARLIGHT RADIANCE!"},
-	{"slug": "kolobok", "name": "Kolobok", "role": "Earth Tank",   "color": Color(0.96, 0.74, 0.26), "ult": "GOLDEN CRUST SLAM!"},
+	{"slug": "rin",     "name": "Rin",     "role": "Fire AoE",     "foot_y": 194.0, "color": Color(1.00, 0.42, 0.30), "ult": "CRIMSON EXPLOSION!"},
+	{"slug": "akane",   "name": "Akane",   "role": "Fire Claw",    "foot_y": 189.0, "color": Color(1.00, 0.56, 0.22), "ult": "BLAZING FOX FANG!"},
+	{"slug": "vesper",  "name": "Vesper",  "role": "Dark Hex",     "foot_y": 187.0, "color": Color(0.72, 0.36, 1.00), "ult": "ABYSSAL ECLIPSE!"},
+	{"slug": "aoi",     "name": "Aoi",     "role": "Water Mage",   "foot_y": 191.0, "color": Color(0.30, 0.76, 1.00), "ult": "TIDAL TEMPEST!"},
+	{"slug": "hina",    "name": "Hina",    "role": "Wind Striker", "foot_y": 191.0, "color": Color(0.42, 0.92, 0.58), "ult": "GALE PALM STORM!"},
+	{"slug": "yuki",    "name": "Yuki",    "role": "Sakura Heal",  "foot_y": 191.0, "color": Color(0.84, 0.62, 1.00), "ult": "SAKURA BLESSING!"},
+	{"slug": "unicorn", "name": "Unicorn", "role": "Light Buff",   "foot_y": 194.0, "color": Color(1.00, 0.90, 0.44), "ult": "STARLIGHT RADIANCE!"},
+	{"slug": "kolobok", "name": "Kolobok", "role": "Earth Tank",   "foot_y": 134.0, "color": Color(0.96, 0.74, 0.26), "ult": "GOLDEN CRUST SLAM!"},
 ]
 
 const STAGES := [
@@ -265,12 +265,13 @@ func _spawn_squad() -> void:
 		root.position = base_pos
 		add_child(root)
 
+		var foot_y := float(spec["foot_y"])
 		var sh := Sprite3D.new()
 		if idle_frames.size() > 0:
 			sh.texture = idle_frames[0]
 		sh.pixel_size = 0.0068
 		sh.centered = true
-		sh.offset = Vector2(0, 198.0)
+		sh.offset = Vector2(0, foot_y)
 		sh.rotation_degrees = Vector3(-90.0, 18.0, 0.0)
 		sh.scale = Vector3(1.0, 0.44, 1.0)
 		sh.position = Vector3(0, 0.015, 0)
@@ -285,7 +286,7 @@ func _spawn_squad() -> void:
 			spr.texture = idle_frames[0]
 		spr.pixel_size = 0.0068
 		spr.centered = true
-		spr.offset = Vector2(0, 198.0) # Anchor shoes exactly on Y = 0.0 floor
+		spr.offset = Vector2(0, foot_y) # Exact per-heroine foot anchor on Y = 0.0 floor
 		spr.shaded = false
 		spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		root.add_child(spr)
