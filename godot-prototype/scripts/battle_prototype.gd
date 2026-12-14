@@ -1,4 +1,4 @@
-extends Node2D
+extends Node3D
 
 const ALL_HEROINES := [
 	{"slug": "rin",     "name": "Rin",     "role": "Fire AoE",     "color": Color(1.00, 0.42, 0.30), "ult": "CRIMSON EXPLOSION!"},
@@ -12,41 +12,42 @@ const ALL_HEROINES := [
 ]
 
 const STAGES := [
-	{"name": "Ruins",       "bg": "res://assets/backgrounds/party_bg_ruins.png",  "back_y": 745.0, "front_y": 850.0},
-	{"name": "Forest",      "bg": "res://assets/backgrounds/party_bg_forest.png", "back_y": 750.0, "front_y": 855.0},
-	{"name": "Dragon Lair", "bg": "res://assets/backgrounds/party_bg_dragon.png", "back_y": 760.0, "front_y": 845.0},
+	{"name": "Ruins",       "bg": "res://assets/backgrounds/party_bg_ruins.png",  "floor_tint": Color(0.42, 0.36, 0.34), "line_tint": Color(0.28, 0.78, 0.85, 0.35)},
+	{"name": "Forest",      "bg": "res://assets/backgrounds/party_bg_forest.png", "floor_tint": Color(0.24, 0.34, 0.22), "line_tint": Color(0.55, 0.88, 0.42, 0.30)},
+	{"name": "Dragon Lair", "bg": "res://assets/backgrounds/party_bg_dragon.png", "floor_tint": Color(0.20, 0.16, 0.26), "line_tint": Color(0.95, 0.42, 0.18, 0.35)},
 ]
 
-# Relative depth (0.0 = back edge of floor, 1.0 = front edge of floor)
-const HERO_SLOT_LAYOUT := [
-	{"x": 1240.0, "depth": 0.20},
-	{"x": 1465.0, "depth": 0.92},
-	{"x": 1685.0, "depth": 0.42},
+# Real 3D floor coordinates (Y = 0.0 is the exact stone floor!)
+const HERO_SLOTS_3D := [
+	Vector3(1.65, 0.0, -0.95),
+	Vector3(2.85, 0.0,  0.65),
+	Vector3(3.95, 0.0, -0.35),
 ]
 
-const ENEMY_SLOT_LAYOUT := [
-	{"name": "Slime", "base": "monster_slime", "x": 285.0, "depth": 0.35, "fly": 0.0,   "scale": 0.54, "hp": 380.0},
-	{"name": "Golem", "base": "monster_golem", "x": 555.0, "depth": 0.90, "fly": 0.0,   "scale": 0.68, "hp": 580.0},
-	{"name": "Bat",   "base": "monster_bat",   "x": 420.0, "depth": 0.20, "fly": 145.0, "scale": 0.46, "hp": 320.0},
+const ENEMY_SLOTS_3D := [
+	{"name": "Slime", "base": "monster_slime", "pos": Vector3(-3.70, 0.0, -0.45), "fly": 0.0,  "pixel_size": 0.0046, "hp": 380.0},
+	{"name": "Golem", "base": "monster_golem", "pos": Vector3(-2.10, 0.0,  0.60), "fly": 0.0,  "pixel_size": 0.0058, "hp": 580.0},
+	{"name": "Bat",   "base": "monster_bat",   "pos": Vector3(-2.95, 0.0, -1.05), "fly": 1.15, "pixel_size": 0.0042, "hp": 320.0},
 ]
 
-var _cam: Camera2D
-var _bg_sprite: Sprite2D
-var _world_layer: Node2D
-var _fx_layer: Node2D
+var _cam: Camera3D
+var _bg_sprite: Sprite3D
+var _floor_mesh: MeshInstance3D
+var _floor_mat: StandardMaterial3D
+var _target_ring: Sprite3D
+var _active_ring: Sprite3D
+var _hit_particles: CPUParticles3D
+var _ambient_particles: CPUParticles3D
+
 var _ui_layer: CanvasLayer
-var _target_ring: Sprite2D
-var _active_ring: Sprite2D
-var _hit_particles: CPUParticles2D
-var _ambient_particles: CPUParticles2D
 var _dim_overlay: ColorRect
 var _cutin_panel: Panel
 var _cutin_label: Label
-
 var _wave_label: Label
 var _timer_label: Label
 var _btn_auto: Button
 var _btn_speed: Button
+var _btn_cam: Button
 var _btn_atk: Button
 var _btn_s1: Button
 var _btn_s2: Button
@@ -63,44 +64,50 @@ var _target_enemy_idx := 1
 var _active_hero_idx := 0
 var _auto_battle := false
 var _speed_mult := 1.0
+var _low_angle_cam := false
 var _wave := 1
 var _battle_time := 90.0
 var _elapsed := 0.0
 var _shake_timer := 0.0
-var _zoom_timer := 0.0
-var _zoom_focus := Vector2(960, 540)
+var _ult_cam_timer := 0.0
+var _ult_cam_pos := Vector3(0, 2.7, 9.6)
+var _ult_cam_look := Vector3(0, 1.35, 0)
 var _cutin_timer := 0.0
 
 
 func _ready() -> void:
-	_cam = Camera2D.new()
-	_cam.position = Vector2(960, 540)
-	_cam.enabled = true
-	add_child(_cam)
-
-	_world_layer = Node2D.new()
-	add_child(_world_layer)
-
-	_fx_layer = Node2D.new()
-	_fx_layer.z_index = 1200
-	add_child(_fx_layer)
-
-	_build_background()
-	_build_particles()
-	_build_rings()
+	_build_environment_and_camera()
+	_build_arena_3d()
+	_build_particles_3d()
+	_build_rings_3d()
 	_build_ui()
 	_spawn_squad()
 	_spawn_enemies()
 	_update_hud()
 
 
-func _floor_y(depth: float) -> float:
-	var st: Dictionary = STAGES[_stage_idx]
-	return lerpf(float(st["back_y"]), float(st["front_y"]), clampf(depth, 0.0, 1.0))
+func _build_environment_and_camera() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.05, 0.04, 0.10)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.85, 0.85, 0.95)
+	env.ambient_light_energy = 1.15
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
 
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42, -25, 0)
+	sun.light_energy = 1.1
+	add_child(sun)
 
-func _depth_scale(depth: float) -> float:
-	return lerpf(0.88, 1.00, clampf(depth, 0.0, 1.0))
+	_cam = Camera3D.new()
+	_cam.fov = 38.0
+	_cam.position = Vector3(0.0, 2.70, 9.60)
+	_cam.current = true
+	add_child(_cam)
+	_cam.look_at(Vector3(0.0, 1.25, 0.0), Vector3.UP)
 
 
 func _make_circle_tex(col: Color, ring_only: bool) -> ImageTexture:
@@ -123,86 +130,116 @@ func _make_circle_tex(col: Color, ring_only: bool) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-func _build_background() -> void:
-	_bg_sprite = Sprite2D.new()
-	_bg_sprite.position = Vector2(960, 540)
-	_bg_sprite.z_index = -100
-	_world_layer.add_child(_bg_sprite)
-	_apply_stage_bg()
+func _make_floor_tex(base_col: Color, line_col: Color) -> ImageTexture:
+	var sz := 256
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for y in sz:
+		for x in sz:
+			var border := (x < 4 or y < 4 or abs(x - 128) < 2 or abs(y - 128) < 2)
+			var noise := sin(float(x) * 0.17) * cos(float(y) * 0.19) * 0.04
+			var col := Color(
+				clampf(base_col.r + noise, 0.0, 1.0),
+				clampf(base_col.g + noise, 0.0, 1.0),
+				clampf(base_col.b + noise, 0.0, 1.0),
+				1.0
+			)
+			if border:
+				col = col.lerp(Color(line_col.r, line_col.g, line_col.b, 1.0), line_col.a)
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
 
 
-func _apply_stage_bg() -> void:
+func _build_arena_3d() -> void:
+	# Real 3D floor plane at Y = 0.0
+	_floor_mesh = MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(26.0, 8.5)
+	_floor_mesh.mesh = plane
+	_floor_mesh.position = Vector3(0.0, 0.0, 0.2)
+	_floor_mat = StandardMaterial3D.new()
+	_floor_mat.uv1_scale = Vector3(7.0, 2.5, 1.0)
+	_floor_mat.roughness = 0.85
+	_floor_mesh.material_override = _floor_mat
+	add_child(_floor_mesh)
+
+	# Huge 3D parallax backdrop behind the floor
+	_bg_sprite = Sprite3D.new()
+	_bg_sprite.position = Vector3(0.0, 3.65, -4.4)
+	_bg_sprite.pixel_size = 0.0115
+	_bg_sprite.shaded = false
+	add_child(_bg_sprite)
+
+	_apply_stage()
+
+
+func _apply_stage() -> void:
 	var st: Dictionary = STAGES[_stage_idx]
 	var tex := load(String(st["bg"])) as Texture2D
 	if tex != null:
 		_bg_sprite.texture = tex
-		var s := maxf(2120.0 / float(tex.get_width()), 1220.0 / float(tex.get_height()))
-		_bg_sprite.scale = Vector2(s, s)
-	_reposition_units_for_stage()
+	_floor_mat.albedo_texture = _make_floor_tex(st["floor_tint"] as Color, st["line_tint"] as Color)
 
 
-func _reposition_units_for_stage() -> void:
-	for i in _heroes.size():
-		var h: Dictionary = _heroes[i]
-		var lay: Dictionary = HERO_SLOT_LAYOUT[i]
-		var fy := _floor_y(float(lay["depth"]))
-		h["base_pos"] = Vector2(float(lay["x"]), fy)
-		h["root"].position = h["base_pos"]
-		h["root"].z_index = int(fy)
-	for i in _enemies.size():
-		var e: Dictionary = _enemies[i]
-		var lay: Dictionary = ENEMY_SLOT_LAYOUT[i]
-		var fy := _floor_y(float(lay["depth"]))
-		e["base_pos"] = Vector2(float(lay["x"]), fy)
-		e["root"].position = e["base_pos"]
-		e["root"].z_index = int(fy)
-
-
-func _build_particles() -> void:
-	_ambient_particles = CPUParticles2D.new()
-	_ambient_particles.position = Vector2(960, 480)
-	_ambient_particles.amount = 34
+func _build_particles_3d() -> void:
+	# Ambient 3D floating fireflies across the arena
+	_ambient_particles = CPUParticles3D.new()
+	_ambient_particles.position = Vector3(0.0, 1.8, 0.0)
+	_ambient_particles.amount = 36
 	_ambient_particles.lifetime = 4.5
-	_ambient_particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	_ambient_particles.emission_rect_extents = Vector2(920, 400)
-	_ambient_particles.direction = Vector2(0, -1)
-	_ambient_particles.spread = 45.0
-	_ambient_particles.gravity = Vector2(0, -12)
-	_ambient_particles.initial_velocity_min = 15.0
-	_ambient_particles.initial_velocity_max = 45.0
-	_ambient_particles.scale_amount_min = 4.0
-	_ambient_particles.scale_amount_max = 8.0
-	_ambient_particles.color = Color(1.0, 0.92, 0.65, 0.45)
-	_ambient_particles.z_index = -10
-	_world_layer.add_child(_ambient_particles)
+	_ambient_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_ambient_particles.emission_box_extents = Vector3(6.5, 2.2, 2.2)
+	_ambient_particles.direction = Vector3(0, 1, 0)
+	_ambient_particles.gravity = Vector3(0, 0.15, 0)
+	_ambient_particles.initial_velocity_min = 0.15
+	_ambient_particles.initial_velocity_max = 0.45
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.09, 0.09)
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	pmat.albedo_color = Color(1.0, 0.92, 0.62, 0.72)
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	quad.material = pmat
+	_ambient_particles.mesh = quad
+	add_child(_ambient_particles)
 
-	_hit_particles = CPUParticles2D.new()
+	# 3D elemental hit burst
+	_hit_particles = CPUParticles3D.new()
 	_hit_particles.emitting = false
 	_hit_particles.one_shot = true
 	_hit_particles.explosiveness = 0.92
 	_hit_particles.amount = 32
-	_hit_particles.lifetime = 0.48
+	_hit_particles.lifetime = 0.45
 	_hit_particles.spread = 180.0
-	_hit_particles.gravity = Vector2(0, 260)
-	_hit_particles.initial_velocity_min = 200.0
-	_hit_particles.initial_velocity_max = 560.0
-	_hit_particles.scale_amount_min = 8.0
-	_hit_particles.scale_amount_max = 20.0
-	_fx_layer.add_child(_hit_particles)
+	_hit_particles.gravity = Vector3(0, -3.5, 0)
+	_hit_particles.initial_velocity_min = 2.0
+	_hit_particles.initial_velocity_max = 5.2
+	var hquad := QuadMesh.new()
+	hquad.size = Vector2(0.18, 0.18)
+	var hmat := StandardMaterial3D.new()
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	hmat.vertex_color_use_as_albedo = true
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hquad.material = hmat
+	_hit_particles.mesh = hquad
+	add_child(_hit_particles)
 
 
-func _build_rings() -> void:
-	_target_ring = Sprite2D.new()
+func _build_rings_3d() -> void:
+	_target_ring = Sprite3D.new()
 	_target_ring.texture = _make_circle_tex(Color(1.0, 0.28, 0.28, 0.92), true)
-	_target_ring.scale = Vector2(1.9, 0.52)
-	_target_ring.z_index = 10
-	_world_layer.add_child(_target_ring)
+	_target_ring.rotation_degrees = Vector3(-90, 0, 0)
+	_target_ring.pixel_size = 0.014
+	_target_ring.shaded = false
+	add_child(_target_ring)
 
-	_active_ring = Sprite2D.new()
+	_active_ring = Sprite3D.new()
 	_active_ring.texture = _make_circle_tex(Color(1.0, 0.86, 0.24, 0.95), true)
-	_active_ring.scale = Vector2(2.0, 0.55)
-	_active_ring.z_index = 10
-	_world_layer.add_child(_active_ring)
+	_active_ring.rotation_degrees = Vector3(-90, 0, 0)
+	_active_ring.pixel_size = 0.015
+	_active_ring.shaded = false
+	add_child(_active_ring)
 
 
 func _spawn_squad() -> void:
@@ -211,13 +248,10 @@ func _spawn_squad() -> void:
 			h["root"].queue_free()
 	_heroes.clear()
 
-	var shadow_tex := _make_circle_tex(Color(0, 0, 0, 0.42), false)
+	var shadow_tex := _make_circle_tex(Color(0, 0, 0, 0.48), false)
 	for i in 3:
 		var spec: Dictionary = ALL_HEROINES[(_squad_offset + i) % ALL_HEROINES.size()]
-		var lay: Dictionary = HERO_SLOT_LAYOUT[i]
-		var depth := float(lay["depth"])
-		var fy := _floor_y(depth)
-		var base_pos := Vector2(float(lay["x"]), fy)
+		var base_pos: Vector3 = HERO_SLOTS_3D[i]
 
 		var idle_frames: Array[Texture2D] = []
 		var atk_frames: Array[Texture2D] = []
@@ -227,23 +261,26 @@ func _spawn_squad() -> void:
 			if t_i != null: idle_frames.append(t_i)
 			if t_a != null: atk_frames.append(t_a)
 
-		var root := Node2D.new()
+		var root := Node3D.new()
 		root.position = base_pos
-		root.z_index = int(fy)
-		_world_layer.add_child(root)
+		add_child(root)
 
-		var sc := _depth_scale(depth) * 0.94
-		var sh := Sprite2D.new()
+		var sh := Sprite3D.new()
 		sh.texture = shadow_tex
-		sh.scale = Vector2(1.65 * sc, 0.44 * sc)
-		sh.z_index = -1
+		sh.rotation_degrees = Vector3(-90, 0, 0)
+		sh.position = Vector3(0, 0.015, 0)
+		sh.pixel_size = 0.012
+		sh.shaded = false
 		root.add_child(sh)
 
-		var spr := Sprite2D.new()
+		var spr := Sprite3D.new()
 		if idle_frames.size() > 0:
 			spr.texture = idle_frames[0]
-		spr.scale = Vector2(sc, sc)
-		spr.position = Vector2(0, -185.0 * sc)
+		spr.pixel_size = 0.0068
+		spr.centered = true
+		spr.offset = Vector2(0, 198.0) # Anchor shoes exactly on Y = 0.0 floor
+		spr.shaded = false
+		spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		root.add_child(spr)
 
 		_heroes.append({
@@ -260,7 +297,7 @@ func _spawn_squad() -> void:
 			"hp": 220.0,
 			"max_hp": 220.0,
 			"atb": 0.45 + i * 0.22,
-			"super": 45.0 + i * 20.0,
+			"super": 55.0 + i * 20.0,
 			"s1_cd": 0.0,
 			"s2_cd": 0.0,
 			"atk_timer": 0.0,
@@ -275,12 +312,10 @@ func _spawn_enemies() -> void:
 			e["root"].queue_free()
 	_enemies.clear()
 
-	var shadow_tex := _make_circle_tex(Color(0, 0, 0, 0.42), false)
-	for i in ENEMY_SLOT_LAYOUT.size():
-		var d: Dictionary = ENEMY_SLOT_LAYOUT[i]
-		var depth := float(d["depth"])
-		var fy := _floor_y(depth)
-		var base_pos := Vector2(float(d["x"]), fy)
+	var shadow_tex := _make_circle_tex(Color(0, 0, 0, 0.48), false)
+	for i in ENEMY_SLOTS_3D.size():
+		var d: Dictionary = ENEMY_SLOTS_3D[i]
+		var base_pos: Vector3 = d["pos"]
 		var fly := float(d["fly"])
 
 		var frames: Array[Texture2D] = []
@@ -290,55 +325,37 @@ func _spawn_enemies() -> void:
 			var tk := load("res://assets/sprites/%s_%02d.png" % [d["base"], k]) as Texture2D
 			if tk != null: frames.append(tk)
 
-		var root := Node2D.new()
+		var root := Node3D.new()
 		root.position = base_pos
-		root.z_index = int(fy)
-		_world_layer.add_child(root)
+		add_child(root)
 
-		var sc := float(d["scale"]) * _depth_scale(depth)
-		var sh := Sprite2D.new()
+		var sh := Sprite3D.new()
 		sh.texture = shadow_tex
-		var sh_scale := 0.72 if fly > 0.0 else 1.0
-		sh.scale = Vector2(1.55 * sh_scale, 0.42 * sh_scale)
-		sh.z_index = -1
+		sh.rotation_degrees = Vector3(-90, 0, 0)
+		sh.position = Vector3(0, 0.015, 0)
+		sh.pixel_size = 0.010 if fly > 0.0 else 0.013
+		sh.shaded = false
 		root.add_child(sh)
 
-		var spr := Sprite2D.new()
+		var spr := Sprite3D.new()
 		if frames.size() > 0:
 			spr.texture = frames[0]
-		spr.scale = Vector2(-sc, sc)
-		spr.position = Vector2(0, -145.0 * sc - fly)
+		spr.pixel_size = float(d["pixel_size"])
+		spr.flip_h = true # face right toward heroines
+		spr.centered = true
+		spr.offset = Vector2(0, 155.0)
+		spr.position = Vector3(0, fly, 0)
+		spr.shaded = false
+		spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		root.add_child(spr)
-
-		# Floating HP + ATB mini-bar above enemy
-		var bar_bg := ColorRect.new()
-		bar_bg.color = Color(0.05, 0.04, 0.10, 0.82)
-		bar_bg.size = Vector2(130, 18)
-		bar_bg.position = Vector2(-65, -290.0 * sc - fly - 36.0)
-		root.add_child(bar_bg)
-
-		var hp_fill := ColorRect.new()
-		hp_fill.color = Color(0.95, 0.28, 0.30)
-		hp_fill.size = Vector2(126, 9)
-		hp_fill.position = Vector2(2, 2)
-		bar_bg.add_child(hp_fill)
-
-		var atb_fill := ColorRect.new()
-		atb_fill.color = Color(1.0, 0.78, 0.22)
-		atb_fill.size = Vector2(40, 4)
-		atb_fill.position = Vector2(2, 12)
-		bar_bg.add_child(atb_fill)
 
 		_enemies.append({
 			"name": d["name"],
 			"frames": frames,
 			"root": root,
 			"sprite": spr,
-			"hp_fill": hp_fill,
-			"atb_fill": atb_fill,
 			"base_pos": base_pos,
 			"fly": fly,
-			"scale": sc,
 			"hp": float(d["hp"]),
 			"max_hp": float(d["hp"]),
 			"atb": 0.15 + i * 0.25,
@@ -351,7 +368,6 @@ func _build_ui() -> void:
 	_ui_layer = CanvasLayer.new()
 	add_child(_ui_layer)
 
-	# Ultimate dim overlay + cut-in banner
 	_dim_overlay = ColorRect.new()
 	_dim_overlay.color = Color(0.02, 0.01, 0.06, 0.0)
 	_dim_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -360,7 +376,7 @@ func _build_ui() -> void:
 
 	_cutin_panel = Panel.new()
 	_cutin_panel.position = Vector2(0, 380)
-	_cutin_panel.size = Vector2(1920, 150)
+	_cutin_panel.size = Vector2(1920, 140)
 	_cutin_panel.visible = false
 	_cutin_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var c_style := StyleBoxFlat.new()
@@ -375,7 +391,7 @@ func _build_ui() -> void:
 	_cutin_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cutin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cutin_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_cutin_label.add_theme_font_size_override("font_size", 58)
+	_cutin_label.add_theme_font_size_override("font_size", 56)
 	_cutin_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.65))
 	_cutin_panel.add_child(_cutin_label)
 
@@ -388,24 +404,24 @@ func _build_ui() -> void:
 
 	_wave_label = Label.new()
 	_wave_label.position = Vector2(28, 22)
-	_wave_label.add_theme_font_size_override("font_size", 34)
+	_wave_label.add_theme_font_size_override("font_size", 32)
 	top_bar.add_child(_wave_label)
 
 	_timer_label = Label.new()
-	_timer_label.position = Vector2(720, 22)
+	_timer_label.position = Vector2(680, 22)
 	_timer_label.add_theme_font_size_override("font_size", 34)
 	_timer_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
 	top_bar.add_child(_timer_label)
 
-	var btn_stage := _make_button("Stage", Vector2(1070, 14), Vector2(190, 68), Color(0.24, 0.32, 0.56), 26)
+	var btn_stage := _make_button("Stage", Vector2(920, 14), Vector2(175, 68), Color(0.24, 0.32, 0.56), 25)
 	btn_stage.pressed.connect(func():
 		_stage_idx = (_stage_idx + 1) % STAGES.size()
-		_apply_stage_bg()
+		_apply_stage()
 		_update_hud()
 	)
 	top_bar.add_child(btn_stage)
 
-	var btn_squad := _make_button("Squad", Vector2(1276, 14), Vector2(190, 68), Color(0.42, 0.25, 0.58), 26)
+	var btn_squad := _make_button("Squad", Vector2(1108, 14), Vector2(175, 68), Color(0.42, 0.25, 0.58), 25)
 	btn_squad.pressed.connect(func():
 		_squad_offset = (_squad_offset + 3) % ALL_HEROINES.size()
 		_spawn_squad()
@@ -413,28 +429,34 @@ func _build_ui() -> void:
 	)
 	top_bar.add_child(btn_squad)
 
-	_btn_speed = _make_button("1x", Vector2(1482, 14), Vector2(140, 68), Color(0.32, 0.30, 0.46), 26)
+	_btn_cam = _make_button("Cam: 3D", Vector2(1296, 14), Vector2(185, 68), Color(0.26, 0.40, 0.52), 25)
+	_btn_cam.pressed.connect(func():
+		_low_angle_cam = not _low_angle_cam
+		_btn_cam.text = "Cam: Low" if _low_angle_cam else "Cam: 3D"
+	)
+	top_bar.add_child(_btn_cam)
+
+	_btn_speed = _make_button("1x", Vector2(1494, 14), Vector2(125, 68), Color(0.32, 0.30, 0.46), 25)
 	_btn_speed.pressed.connect(func():
 		_speed_mult = 2.0 if _speed_mult < 1.5 else 1.0
 		_btn_speed.text = "2x" if _speed_mult > 1.5 else "1x"
 	)
 	top_bar.add_child(_btn_speed)
 
-	_btn_auto = _make_button("AUTO: OFF", Vector2(1638, 14), Vector2(250, 68), Color(0.20, 0.46, 0.34), 26)
+	_btn_auto = _make_button("AUTO: OFF", Vector2(1632, 14), Vector2(260, 68), Color(0.20, 0.46, 0.34), 25)
 	_btn_auto.pressed.connect(func():
 		_auto_battle = not _auto_battle
 		_btn_auto.text = "AUTO: ON" if _auto_battle else "AUTO: OFF"
 	)
 	top_bar.add_child(_btn_auto)
 
-	# Bottom KonoFan-inspired Party Cards + Skill Command Dock
+	# Bottom KonoFan Party Cards + Skill Command Dock
 	var bot_bar := ColorRect.new()
 	bot_bar.color = Color(0.05, 0.04, 0.11, 0.88)
 	bot_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bot_bar.offset_top = -182
 	_ui_layer.add_child(bot_bar)
 
-	# 3 Heroine Party Cards on the left
 	_hero_cards.clear()
 	for i in 3:
 		var card := Panel.new()
@@ -507,7 +529,6 @@ func _build_ui() -> void:
 			"hp": hp_fill, "atb": atb_fill, "sup": sup_fill,
 		})
 
-	# 4 Skill Command Buttons on the right
 	_btn_atk = _make_button("ATTACK", Vector2(980, 26), Vector2(215, 130), Color(0.20, 0.44, 0.76), 26)
 	_btn_atk.pressed.connect(func(): _trigger_action(0))
 	bot_bar.add_child(_btn_atk)
@@ -543,12 +564,12 @@ func _make_button(label: String, pos: Vector2, sz: Vector2, bg: Color, fsize: in
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var wp := get_global_mouse_position()
-		var best := 230.0
+		var click_pos: Vector2 = event.position
+		var best := 190.0
 		for i in _enemies.size():
 			var e: Dictionary = _enemies[i]
-			var center := (e["base_pos"] as Vector2) + Vector2(0, -100 - float(e["fly"]))
-			var d := wp.distance_to(center)
+			var sp := _cam.unproject_position((e["base_pos"] as Vector3) + Vector3(0, 1.0 + float(e["fly"]), 0))
+			var d := click_pos.distance_to(sp)
 			if d < best:
 				best = d
 				_target_enemy_idx = i
@@ -577,16 +598,17 @@ func _trigger_action(kind: int) -> void:
 		h["super"] = minf(100.0, float(h["super"]) + (30.0 if kind > 0 else 20.0))
 
 	if kind == 2:
-		# Party Heal + Buff
 		for ally in _heroes:
 			ally["hp"] = minf(float(ally["max_hp"]), float(ally["hp"]) + 65.0)
-			_spawn_float_text((ally["base_pos"] as Vector2) + Vector2(-70, -290), "+65 HP", Color(0.32, 0.98, 0.56))
+			_spawn_float_text((ally["base_pos"] as Vector3) + Vector3(0, 2.5, 0), "+65 HP", Color(0.32, 0.98, 0.56))
 	elif kind == 3:
-		# Dramatic Ultimate cut-in + camera zoom + AoE burst
-		_zoom_timer = 0.72
-		_zoom_focus = (h["base_pos"] as Vector2) + Vector2(-140, -150)
-		_shake_timer = 0.38
-		_cutin_timer = 0.85
+		# Dramatic 3D camera swoop + side-angle orbit toward casting heroine!
+		var hp: Vector3 = h["base_pos"]
+		_ult_cam_timer = 0.95
+		_ult_cam_pos = hp + Vector3(-1.35, 1.95, 4.75)
+		_ult_cam_look = hp + Vector3(-0.35, 1.35, 0.0)
+		_shake_timer = 0.40
+		_cutin_timer = 0.95
 		_cutin_label.text = "%s  —  %s" % [String(h["name"]).to_upper(), String(h["ult"])]
 		_cutin_panel.visible = true
 		var dmg := randi_range(290, 370)
@@ -610,27 +632,26 @@ func _apply_damage(e: Dictionary, dmg: int, fx_col: Color, msg: String) -> void:
 	e["hp"] = float(e["hp"]) - float(dmg)
 	e["hit_flash"] = 0.22
 
-	_hit_particles.position = (e["base_pos"] as Vector2) + Vector2(0, -120 - float(e["fly"]))
+	_hit_particles.position = (e["base_pos"] as Vector3) + Vector3(0, 1.0 + float(e["fly"]), 0.2)
 	_hit_particles.color = fx_col
 	_hit_particles.restart()
 	_hit_particles.emitting = true
 
-	_spawn_float_text((e["base_pos"] as Vector2) + Vector2(-90, -250 - float(e["fly"])), msg, fx_col)
+	_spawn_float_text((e["base_pos"] as Vector3) + Vector3(0, 2.0 + float(e["fly"]), 0), msg, fx_col)
 
 	if float(e["hp"]) <= 0.0:
 		e["hp"] = float(e["max_hp"])
 		_wave += 1
-		_spawn_float_text((e["base_pos"] as Vector2) + Vector2(-80, -320), "WAVE %d!" % _wave, Color(1, 0.95, 0.35))
+		_spawn_float_text((e["base_pos"] as Vector3) + Vector3(0, 2.7, 0), "WAVE %d!" % _wave, Color(1, 0.95, 0.35))
 
 
-func _spawn_float_text(pos: Vector2, msg: String, col: Color) -> void:
+func _spawn_float_text(world_pos: Vector3, msg: String, col: Color) -> void:
 	var lbl := Label.new()
 	lbl.text = msg
-	lbl.position = pos
-	lbl.add_theme_font_size_override("font_size", 40)
+	lbl.position = _cam.unproject_position(world_pos) - Vector2(80, 24)
+	lbl.add_theme_font_size_override("font_size", 42)
 	lbl.add_theme_color_override("font_color", col)
-	lbl.z_index = 60
-	_fx_layer.add_child(lbl)
+	_ui_layer.add_child(lbl)
 	_float_texts.append({"label": lbl, "age": 0.0})
 
 
@@ -641,24 +662,26 @@ func _process(delta: float) -> void:
 	if _battle_time <= 0.0:
 		_battle_time = 90.0
 
-	# Ultimate cut-in & camera zoom/shake
 	if _cutin_timer > 0.0:
 		_cutin_timer -= delta
-		_dim_overlay.color.a = clampf(_cutin_timer * 0.55, 0.0, 0.42)
+		_dim_overlay.color.a = clampf(_cutin_timer * 0.48, 0.0, 0.40)
 		if _cutin_timer <= 0.0:
 			_cutin_panel.visible = false
 			_dim_overlay.color.a = 0.0
 
-	var target_zoom := Vector2(1.16, 1.16) if _zoom_timer > 0.0 else Vector2(1.0, 1.0)
-	var target_cam := _zoom_focus if _zoom_timer > 0.0 else Vector2(960 + sin(_elapsed * 0.7) * 9.0, 540 + cos(_elapsed * 0.5) * 5.0)
-	if _zoom_timer > 0.0:
-		_zoom_timer -= delta
-	_cam.zoom = _cam.zoom.lerp(target_zoom, delta * 7.0)
-	var cam_pos := _cam.position.lerp(target_cam, delta * 7.0)
+	# 3D Camera breathing + low-angle toggle + Ultimate swoop
+	var base_cam_pos := Vector3(sin(_elapsed * 0.55) * 0.35, 1.75 if _low_angle_cam else 2.70, 8.85 if _low_angle_cam else 9.60)
+	var base_look := Vector3(0.0, 1.45 if _low_angle_cam else 1.25, 0.0)
+	var target_pos := _ult_cam_pos if _ult_cam_timer > 0.0 else base_cam_pos
+	var target_look := _ult_cam_look if _ult_cam_timer > 0.0 else base_look
+	if _ult_cam_timer > 0.0:
+		_ult_cam_timer -= delta
+
+	_cam.position = _cam.position.lerp(target_pos, delta * 6.5)
 	if _shake_timer > 0.0:
 		_shake_timer -= delta
-		cam_pos += Vector2(randf_range(-16, 16), randf_range(-12, 12))
-	_cam.position = cam_pos
+		_cam.position += Vector3(randf_range(-0.14, 0.14), randf_range(-0.10, 0.10), 0.0)
+	_cam.look_at(target_look, Vector3.UP)
 
 	# Animate heroines
 	for i in _heroes.size():
@@ -666,8 +689,8 @@ func _process(delta: float) -> void:
 		h["atb"] = minf(1.0, float(h["atb"]) + dt * 0.26)
 		h["s1_cd"] = maxf(0.0, float(h["s1_cd"]) - dt)
 		h["s2_cd"] = maxf(0.0, float(h["s2_cd"]) - dt)
-		var spr: Sprite2D = h["sprite"]
-		var root: Node2D = h["root"]
+		var spr: Sprite3D = h["sprite"]
+		var root: Node3D = h["root"]
 
 		if float(h["hit_flash"]) > 0.0:
 			h["hit_flash"] = float(h["hit_flash"]) - delta
@@ -681,12 +704,12 @@ func _process(delta: float) -> void:
 			var atk: Array = h["attack"]
 			if atk.size() > 0:
 				spr.texture = atk[clampi(int(p * atk.size()), 0, atk.size() - 1)]
-			root.position = (h["base_pos"] as Vector2) + Vector2(-sin(p * PI) * 165.0, 0)
+			root.position = (h["base_pos"] as Vector3) + Vector3(-sin(p * PI) * 1.45, 0.0, 0.0)
 		else:
 			var idle: Array = h["idle"]
 			if idle.size() > 0:
 				spr.texture = idle[(int(_elapsed * 7.5) + i * 2) % idle.size()]
-			root.position = h["base_pos"] as Vector2
+			root.position = h["base_pos"] as Vector3
 
 	if _auto_battle and not _heroes.is_empty():
 		var ah: Dictionary = _heroes[_active_hero_idx]
@@ -700,17 +723,15 @@ func _process(delta: float) -> void:
 			else:
 				_trigger_action(0)
 
-	# Animate enemies + enemy counter-attacks
+	# Animate enemies
 	for i in _enemies.size():
 		var e: Dictionary = _enemies[i]
 		var frames: Array = e["frames"]
 		if frames.size() > 0:
 			e["sprite"].texture = frames[(int(_elapsed * 5.2) + i) % frames.size()]
-		var bob := sin(_elapsed * 3.4 + i * 1.4) * (10.0 if float(e["fly"]) > 0.0 else 4.0)
-		e["sprite"].position.y = -145.0 * float(e["scale"]) - float(e["fly"]) + bob
-		e["hp_fill"].size.x = 126.0 * clampf(float(e["hp"]) / float(e["max_hp"]), 0.0, 1.0)
+		var bob := sin(_elapsed * 3.4 + i * 1.4) * (0.14 if float(e["fly"]) > 0.0 else 0.03)
+		e["sprite"].position.y = float(e["fly"]) + bob
 		e["atb"] = minf(1.0, float(e["atb"]) + dt * 0.16)
-		e["atb_fill"].size.x = 126.0 * float(e["atb"])
 
 		if float(e["atb"]) >= 1.0 and not _heroes.is_empty():
 			e["atb"] = 0.0
@@ -718,7 +739,7 @@ func _process(delta: float) -> void:
 			var edmg := randi_range(16, 28)
 			victim["hp"] = maxf(25.0, float(victim["hp"]) - float(edmg))
 			victim["hit_flash"] = 0.20
-			_spawn_float_text((victim["base_pos"] as Vector2) + Vector2(-60, -270), "-%d" % edmg, Color(1.0, 0.35, 0.35))
+			_spawn_float_text((victim["base_pos"] as Vector3) + Vector3(0, 2.3, 0), "-%d" % edmg, Color(1.0, 0.35, 0.35))
 
 		if float(e["hit_flash"]) > 0.0:
 			e["hit_flash"] = float(e["hit_flash"]) - delta
@@ -726,17 +747,17 @@ func _process(delta: float) -> void:
 		else:
 			e["sprite"].modulate = Color.WHITE
 
-	# Rings
+	# 3D floor rings
 	if not _enemies.is_empty():
 		var te: Dictionary = _enemies[clampi(_target_enemy_idx, 0, _enemies.size() - 1)]
 		var p := 1.0 + 0.08 * sin(_elapsed * 7.0)
-		_target_ring.position = te["base_pos"] as Vector2
-		_target_ring.scale = Vector2(1.9 * p, 0.52 * p)
+		_target_ring.position = (te["base_pos"] as Vector3) + Vector3(0, 0.025, 0)
+		_target_ring.scale = Vector3(p, p, 1.0)
 	if not _heroes.is_empty():
 		var ah: Dictionary = _heroes[_active_hero_idx]
 		var p := 1.0 + 0.08 * sin(_elapsed * 7.0)
-		_active_ring.position = ah["root"].position
-		_active_ring.scale = Vector2(2.0 * p, 0.55 * p)
+		_active_ring.position = (ah["root"] as Node3D).position + Vector3(0, 0.025, 0)
+		_active_ring.scale = Vector3(p, p, 1.0)
 
 	# Floating damage text
 	for i in range(_float_texts.size() - 1, -1, -1):
@@ -755,7 +776,7 @@ func _process(delta: float) -> void:
 func _update_hud() -> void:
 	var st: Dictionary = STAGES[_stage_idx]
 	if _wave_label != null:
-		_wave_label.text = "WAVE %d/3  |  %s" % [((_wave - 1) % 3) + 1, String(st["name"])]
+		_wave_label.text = "3D WAVE %d/3  |  %s" % [((_wave - 1) % 3) + 1, String(st["name"])]
 	if _timer_label != null:
 		var mins := int(_battle_time) / 60
 		var secs := int(_battle_time) % 60
