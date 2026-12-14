@@ -1,0 +1,45 @@
+name: Unity Prototype APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'unity-prototype/**'
+      - '.github/workflows/unity-prototype.yml'
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: unity-prototype/Library
+          key: Library-unity-proto-android-${{ hashFiles('unity-prototype/Packages/manifest.json') }}
+          restore-keys: |
+            Library-unity-proto-android-
+
+      - name: Build Unity Android Prototype APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity-prototype
+          unityVersion: 2022.3.42f1
+          targetPlatform: Android
+          buildMethod: BuildAndroidPrototype.BuildApk
+          androidExportType: androidPackage
+
+      - name: Upload Unity Prototype APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: vaiwu-unity-prototype-apk
+          path: unity-prototype/build/Android/*.apk
+          if-no-files-found: error
