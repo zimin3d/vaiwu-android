@@ -18,6 +18,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Configure Godot templates, Java SDK, and debug keystore
+        run: |
+          mkdir -p "$HOME/.local/share/godot" "$HOME/.config/godot"
+          ln -sfn /root/.local/share/godot/export_templates "$HOME/.local/share/godot/export_templates"
+          JAVA_DIR=$(dirname $(dirname $(readlink -f $(which javac))))
+          KEYSTORE_PATH="$HOME/debug.keystore"
+          keytool -genkeypair -v -keystore "$KEYSTORE_PATH" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_DIR"
+          export/android/android_sdk_path = "${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}"
+          export/android/debug_keystore = "$KEYSTORE_PATH"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
       - name: Import and export Godot Android APK
         run: |
           cd godot-prototype
