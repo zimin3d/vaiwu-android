@@ -69,23 +69,26 @@ facing right, straight front view, back view, cropped feet, cropped head, croppe
 
 ---
 
-## 3. Этап 2 — Генерация видео Idle и Attack (`MiniMax H3 FL2V`)
+## 3. Этап 2 — Генерация видео Idle и Attack (`MiniMax H3 FL2V + MiniMaxH3AddGuide + Turbo 8-step`)
 
-Перед запуском первого видео после Qwen обязательно вызвать `POST /free` (`unload_models=true, free_memory=true`).
+> **Важно (стабильность VRAM на RTX 3060 12 GB):** при переключении с `Qwen Image 2.1 + PonyXL` на тяжёлый `MiniMax H3` (`qwen3vl_32b`) лучше батчить работу по моделям (сначала сгенерировать все референсы и пиковые кадры, затем перезапустить ComfyUI на чистой памяти и одним проходом отрендерить все видео). После каждого видео вызывать `POST /free` (`{"unload_models": false, "free_memory": true}`).
 
-### Ноды и параметры ComfyUI
+### Пиковый средний кадр для Attack (3-кадровый контроль середины движения)
+Чтобы в середине атаки не было смаза и «каши» в руках/лице, перед запуском видео создаётся **пиковый кадр середины (`frame_idx = 11`)**:
+1. **`Qwen Image 2.1`** (`TextEncodeQwenImage21` по `side_ref_<slug>.png`, `steps = 28`, `cfg = 4.0`) рисует персонажа в пике выпада влево (руки строго ниже подбородка, чёткий профиль ¾, фон `#00FF00`, без частиц и теней).
+2. **`animergePonyXL_v60.safetensors`** (`img2img`, `denoise = 0.28`, `steps = 22`, `cfg = 5.5`, `euler_ancestral`, `CLIPSetLastLayer = -2`) полирует аниме-лайн, глаза и кисти (для не-аниме маскотов с уникальной текстурой, как Колобок, шаг PonyXL пропускается и берётся чистый кадр Qwen).
+
+### Ноды и параметры ComfyUI (Turbo 8-step — ~3 мин на видео вместо 8 мин)
 - `UNETLoader`: `minimax_h3_fl2va_pruned_int8_convrot.safetensors`, `weight_dtype = "default"`
+- `LoraLoaderModelOnly`: `minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors`, `strength_model = 1.0`
 - `CLIPLoader`: `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors`, `type = "minimax"`, `device = "default"`
 - `VAELoader`: `minimax_h3_video_vae_int8_convrot.safetensors`
 - `MiniMaxH3SigmaShift`: `shift_video = 12.0`, `shift_audio = 3.0`
-- `LoadImage`: `side_ref_<slug>.png`
-- `MiniMaxH3ImageToVideo`:
-  - `width = 896`, `height = 896`, `length = 22`
-  - `first_frame = LoadImage`, `last_frame = LoadImage` (бесшовный цикл!)
+- `LoadImage`: `side_ref_<slug>.png` (`first_frame` и `last_frame`)
+- `MiniMaxH3ImageToVideo`: `width = 896`, `height = 896`, `length = 22`, `first_frame = ref`, `last_frame = ref`
+- **Для Attack — добавить `MiniMaxH3AddGuide`:** `positive = MiniMaxH3ImageToVideo`, `latent = MiniMaxH3ImageToVideo`, `frame_idx = 11`, `vae = VAELoader`, `image = side_mid_<slug>_pony.png` (жёстко фиксирует пик движения в середине!)
 - `ConditioningZeroOut` (negative conditioning)
-- `KSampler`:
-  - **Idle:** `steps = 20`, `cfg = 4.5`, `sampler_name = "euler"`, `scheduler = "simple"`, `denoise = 1.0`
-  - **Attack:** `steps = 22`, `cfg = 4.5`, `sampler_name = "euler"`, `scheduler = "simple"`, `denoise = 1.0`
+- `KSampler` (с Turbo LoRA): `steps = 8`, `cfg = 1.0`, `sampler_name = "euler"`, `scheduler = "simple"`, `denoise = 1.0`
 - `LTXVSeparateAVLatent` → `VAEDecode` → `SaveImage`
 
 ### Шаблон промпта Idle (вид сбоку ¾ + широкая амплитуда бёдер)
