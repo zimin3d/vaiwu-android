@@ -12,9 +12,9 @@ const ALL_HEROINES := [
 ]
 
 const STAGES := [
-	{"name": "Ruins",       "bg": "res://assets/backgrounds/party_bg_ruins_pano.png",  "floor_tint": Color(0.42, 0.36, 0.34), "line_tint": Color(0.28, 0.78, 0.85, 0.35)},
-	{"name": "Forest",      "bg": "res://assets/backgrounds/party_bg_forest_pano.png", "floor_tint": Color(0.24, 0.34, 0.22), "line_tint": Color(0.55, 0.88, 0.42, 0.30)},
-	{"name": "Dragon Lair", "bg": "res://assets/backgrounds/party_bg_dragon_pano.png", "floor_tint": Color(0.20, 0.16, 0.26), "line_tint": Color(0.95, 0.42, 0.18, 0.35)},
+	{"name": "Ruins",       "bg": "res://assets/backgrounds/party_bg_ruins_pano.png",  "floor": "res://assets/floors/floor_ruins.png",  "part_col": Color(0.55, 0.95, 1.00, 0.85)},
+	{"name": "Forest",      "bg": "res://assets/backgrounds/party_bg_forest_pano.png", "floor": "res://assets/floors/floor_forest.png", "part_col": Color(1.00, 0.95, 0.58, 0.85)},
+	{"name": "Dragon Lair", "bg": "res://assets/backgrounds/party_bg_dragon_pano.png", "floor": "res://assets/floors/floor_dragon.png", "part_col": Color(1.00, 0.52, 0.22, 0.90)},
 ]
 
 # Real 3D floor coordinates (Y = 0.0 is the exact stone floor!)
@@ -231,7 +231,13 @@ func _apply_stage() -> void:
 	var tex := load(String(st["bg"])) as Texture2D
 	if tex != null:
 		_bg_mat.albedo_texture = tex
-	_floor_mat.albedo_texture = _make_floor_tex(st["floor_tint"] as Color, st["line_tint"] as Color)
+	var ftex := load(String(st["floor"])) as Texture2D
+	if ftex != null:
+		_floor_mat.albedo_texture = ftex
+	if _ambient_particles != null and _ambient_particles.mesh != null:
+		var pm := (_ambient_particles.mesh as QuadMesh).material as StandardMaterial3D
+		if pm != null:
+			pm.albedo_color = st["part_col"] as Color
 
 
 func _build_particles_3d() -> void:
@@ -246,12 +252,14 @@ func _build_particles_3d() -> void:
 	_ambient_particles.initial_velocity_min = 0.15
 	_ambient_particles.initial_velocity_max = 0.45
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.09, 0.09)
+	quad.size = Vector2(0.28, 0.28)
 	var pmat := StandardMaterial3D.new()
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	pmat.albedo_color = Color(1.0, 0.92, 0.62, 0.72)
+	pmat.albedo_texture = load("res://assets/particles/particle_orb.png") as Texture2D
+	pmat.albedo_color = STAGES[_stage_idx]["part_col"] as Color
 	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	quad.material = pmat
 	_ambient_particles.mesh = quad
 	add_child(_ambient_particles)
@@ -260,19 +268,21 @@ func _build_particles_3d() -> void:
 	_hit_particles.emitting = false
 	_hit_particles.one_shot = true
 	_hit_particles.explosiveness = 0.92
-	_hit_particles.amount = 32
-	_hit_particles.lifetime = 0.45
+	_hit_particles.amount = 36
+	_hit_particles.lifetime = 0.48
 	_hit_particles.spread = 180.0
-	_hit_particles.gravity = Vector3(0, -3.5, 0)
-	_hit_particles.initial_velocity_min = 2.0
-	_hit_particles.initial_velocity_max = 5.2
+	_hit_particles.gravity = Vector3(0, -3.0, 0)
+	_hit_particles.initial_velocity_min = 2.2
+	_hit_particles.initial_velocity_max = 5.6
 	var hquad := QuadMesh.new()
-	hquad.size = Vector2(0.18, 0.18)
+	hquad.size = Vector2(0.55, 0.55)
 	var hmat := StandardMaterial3D.new()
 	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	hmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	hmat.albedo_texture = load("res://assets/particles/particle_star.png") as Texture2D
 	hmat.vertex_color_use_as_albedo = true
 	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	hquad.material = hmat
 	_hit_particles.mesh = hquad
 	add_child(_hit_particles)
@@ -420,8 +430,10 @@ func _spawn_enemies() -> void:
 		spr.centered = true
 		spr.offset = Vector2(0, init_off)
 		spr.position = Vector3(0, fly, 0)
+		spr.rotation_degrees = Vector3(0.0, 26.0, 0.0) # angled 3/4 sideways toward heroines
+		spr.double_sided = true
 		spr.shaded = false
-		spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		spr.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 		root.add_child(spr)
 
 		_enemies.append({
@@ -632,7 +644,7 @@ func _build_party_setup_ui() -> void:
 
 	for s in 3:
 		var slot_btn := Button.new()
-		slot_btn.custom_minimum_size = Vector2(440, 140)
+		slot_btn.custom_minimum_size = Vector2(460, 156)
 		var ssb := StyleBoxFlat.new()
 		ssb.bg_color = Color(0.11, 0.12, 0.22, 0.96)
 		ssb.border_width_left = 3; ssb.border_width_right = 3; ssb.border_width_top = 3; ssb.border_width_bottom = 3
@@ -657,7 +669,7 @@ func _build_party_setup_ui() -> void:
 		slot_btn.add_child(hb)
 
 		var portrait := TextureRect.new()
-		portrait.custom_minimum_size = Vector2(114, 114)
+		portrait.custom_minimum_size = Vector2(132, 132)
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -708,7 +720,7 @@ func _build_party_setup_ui() -> void:
 		btn.add_child(hb)
 
 		var port := TextureRect.new()
-		port.custom_minimum_size = Vector2(132, 132)
+		port.custom_minimum_size = Vector2(176, 176)
 		port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		port.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -906,7 +918,7 @@ func _make_hero_card(idx: int) -> Dictionary:
 	p.add_child(hb)
 
 	var port := TextureRect.new()
-	port.custom_minimum_size = Vector2(96, 96)
+	port.custom_minimum_size = Vector2(112, 112)
 	port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	port.mouse_filter = Control.MOUSE_FILTER_IGNORE
