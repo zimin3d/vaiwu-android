@@ -39,6 +39,11 @@ var _target_ring: Sprite3D
 var _active_ring: Sprite3D
 var _hit_particles: CPUParticles3D
 var _ambient_particles: CPUParticles3D
+var _ult_particles: CPUParticles3D
+var _ult_pillar: MeshInstance3D
+var _ult_pillar_mat: StandardMaterial3D
+var _ult_shockwave: Sprite3D
+var _ult_aura_ring: Sprite3D
 
 var _ui_layer: CanvasLayer
 var _battle_hud: Control
@@ -50,6 +55,7 @@ var _setup_start_btn: Button
 
 var _dim_overlay: ColorRect
 var _cutin_panel: Panel
+var _cutin_portrait: TextureRect
 var _cutin_label: Label
 var _wave_label: Label
 var _timer_label: Label
@@ -83,6 +89,11 @@ var _shake_timer := 0.0
 var _ult_cam_timer := 0.0
 var _ult_cam_pos := Vector3(0, 2.7, 9.6)
 var _ult_cam_look := Vector3(0, 1.35, 0)
+var _ult_seq_timer := 0.0
+var _ult_seq_dur := 1.35
+var _ult_seq_hero_idx := -1
+var _ult_seq_color := Color(1.0, 0.8, 0.2)
+var _ult_impact_done := false
 var _cutin_timer := 0.0
 
 
@@ -286,6 +297,66 @@ func _build_particles_3d() -> void:
 	hquad.material = hmat
 	_hit_particles.mesh = hquad
 	add_child(_hit_particles)
+
+	# Dedicated Ultimate VFX: massive 80-star elemental burst
+	_ult_particles = CPUParticles3D.new()
+	_ult_particles.emitting = false
+	_ult_particles.one_shot = true
+	_ult_particles.explosiveness = 0.88
+	_ult_particles.amount = 80
+	_ult_particles.lifetime = 0.78
+	_ult_particles.spread = 180.0
+	_ult_particles.gravity = Vector3(0, -1.8, 0)
+	_ult_particles.initial_velocity_min = 3.2
+	_ult_particles.initial_velocity_max = 8.4
+	var uquad := QuadMesh.new()
+	uquad.size = Vector2(0.85, 0.85)
+	var umat := StandardMaterial3D.new()
+	umat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	umat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	umat.albedo_texture = load("res://assets/particles/particle_star.png") as Texture2D
+	umat.vertex_color_use_as_albedo = true
+	umat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	umat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	uquad.material = umat
+	_ult_particles.mesh = uquad
+	add_child(_ult_particles)
+
+	# Dedicated Ultimate VFX: vertical 3D elemental light pillar onto enemies
+	_ult_pillar = MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.65
+	cyl.bottom_radius = 2.15
+	cyl.height = 12.0
+	_ult_pillar.mesh = cyl
+	_ult_pillar_mat = StandardMaterial3D.new()
+	_ult_pillar_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ult_pillar_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ult_pillar_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_ult_pillar_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_ult_pillar_mat.albedo_color = Color(1.0, 0.85, 0.35, 0.0)
+	_ult_pillar.material_override = _ult_pillar_mat
+	_ult_pillar.position = Vector3(-2.9, 6.0, -0.3)
+	_ult_pillar.visible = false
+	add_child(_ult_pillar)
+
+	# Dedicated Ultimate VFX: expanding 3D floor shockwave ring
+	_ult_shockwave = Sprite3D.new()
+	_ult_shockwave.texture = _make_circle_tex(Color(1.0, 1.0, 1.0, 0.95), true)
+	_ult_shockwave.rotation_degrees = Vector3(-90, 0, 0)
+	_ult_shockwave.pixel_size = 0.016
+	_ult_shockwave.shaded = false
+	_ult_shockwave.visible = false
+	add_child(_ult_shockwave)
+
+	# Dedicated Ultimate VFX: glowing magic aura circle under casting heroine
+	_ult_aura_ring = Sprite3D.new()
+	_ult_aura_ring.texture = _make_circle_tex(Color(1.0, 1.0, 1.0, 0.95), true)
+	_ult_aura_ring.rotation_degrees = Vector3(-90, 0, 0)
+	_ult_aura_ring.pixel_size = 0.020
+	_ult_aura_ring.shaded = false
+	_ult_aura_ring.visible = false
+	add_child(_ult_aura_ring)
 
 
 func _build_rings_3d() -> void:
@@ -587,27 +658,39 @@ func _build_ui() -> void:
 
 	_cutin_panel = Panel.new()
 	_cutin_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_cutin_panel.offset_left = -520
-	_cutin_panel.offset_right = 520
-	_cutin_panel.offset_top = -78
-	_cutin_panel.offset_bottom = 78
+	_cutin_panel.offset_left = -560
+	_cutin_panel.offset_right = 560
+	_cutin_panel.offset_top = -96
+	_cutin_panel.offset_bottom = 96
 	var cs := StyleBoxFlat.new()
-	cs.bg_color = Color(0.10, 0.04, 0.18, 0.92)
+	cs.bg_color = Color(0.08, 0.03, 0.16, 0.94)
 	cs.border_width_top = 4
 	cs.border_width_bottom = 4
 	cs.border_color = Color(1.0, 0.80, 0.22)
-	cs.set_corner_radius_all(18)
+	cs.set_corner_radius_all(20)
 	_cutin_panel.add_theme_stylebox_override("panel", cs)
 	_cutin_panel.visible = false
 	_battle_hud.add_child(_cutin_panel)
 
+	var cutin_hb := HBoxContainer.new()
+	cutin_hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cutin_hb.offset_left = 22; cutin_hb.offset_top = 14; cutin_hb.offset_right = -22; cutin_hb.offset_bottom = -14
+	cutin_hb.add_theme_constant_override("separation", 24)
+	_cutin_panel.add_child(cutin_hb)
+
+	_cutin_portrait = TextureRect.new()
+	_cutin_portrait.custom_minimum_size = Vector2(160, 160)
+	_cutin_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_cutin_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cutin_hb.add_child(_cutin_portrait)
+
 	_cutin_label = Label.new()
-	_cutin_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cutin_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cutin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cutin_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_cutin_label.add_theme_font_size_override("font_size", 46)
 	_cutin_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42))
-	_cutin_panel.add_child(_cutin_label)
+	cutin_hb.add_child(_cutin_label)
 
 
 func _build_party_setup_ui() -> void:
@@ -1026,17 +1109,28 @@ func _trigger_action(hero_idx: int, kind: int) -> void:
 			ally["hp"] = minf(float(ally["max_hp"]), float(ally["hp"]) + 65.0)
 			_spawn_float_text((ally["base_pos"] as Vector3) + Vector3(0, 2.5, 0), "+65 HP", Color(0.32, 0.98, 0.56))
 	elif kind == 3:
+		# Launch dedicated 3-phase cinematic Ultimate sequence + 3D VFX!
 		var hp: Vector3 = h["base_pos"]
-		_ult_cam_timer = 0.95
-		_ult_cam_pos = hp + Vector3(-1.35, 1.95, 4.75)
-		_ult_cam_look = hp + Vector3(-0.35, 1.35, 0.0)
-		_shake_timer = 0.40
-		_cutin_timer = 0.95
-		_cutin_label.text = "%s  —  %s" % [String(h["name"]).to_upper(), String(h["ult"])]
+		_ult_seq_hero_idx = clampi(hero_idx, 0, _heroes.size() - 1)
+		_ult_seq_timer = _ult_seq_dur
+		_ult_seq_color = h["color"] as Color
+		_ult_impact_done = false
+		h["atk_timer"] = _ult_seq_dur
+
+		_ult_cam_timer = _ult_seq_dur
+		_ult_cam_pos = hp + Vector3(-1.55, 1.85, 4.45)
+		_ult_cam_look = hp + Vector3(-0.45, 1.35, 0.0)
+
+		var slug: String = String(h["slug"])
+		_cutin_portrait.texture = _portraits[slug] as Texture2D if _portraits.has(slug) else null
+		_cutin_label.text = "%s\n%s" % [String(h["name"]).to_upper(), String(h["ult"])]
+		_cutin_timer = 0.72
 		_cutin_panel.visible = true
-		var dmg := randi_range(290, 370)
-		for e in _enemies:
-			_apply_damage(e, dmg, h["color"] as Color, "ULT! -%d" % dmg)
+
+		_ult_aura_ring.position = hp + Vector3(0, 0.03, 0)
+		_ult_aura_ring.modulate = _ult_seq_color
+		_ult_aura_ring.scale = Vector3(0.6, 0.6, 1.0)
+		_ult_aura_ring.visible = true
 	elif kind == 1:
 		_shake_timer = 0.20
 		var dmg := randi_range(135, 185)
@@ -1112,10 +1206,58 @@ func _process(delta: float) -> void:
 
 	if _cutin_timer > 0.0:
 		_cutin_timer -= delta
-		_dim_overlay.color.a = clampf(_cutin_timer * 0.48, 0.0, 0.40)
+		_dim_overlay.color.a = clampf(_cutin_timer * 0.58, 0.0, 0.46)
 		if _cutin_timer <= 0.0:
 			_cutin_panel.visible = false
 			_dim_overlay.color.a = 0.0
+
+	# Dedicated 3-phase Ultimate sequence & 3D VFX
+	if _ult_seq_timer > 0.0:
+		_ult_seq_timer -= delta
+		var uprog: float = clampf(1.0 - (_ult_seq_timer / _ult_seq_dur), 0.0, 1.0)
+		# Phase 1: Expanding aura ring under caster
+		if uprog < 0.40:
+			var s_aura: float = 0.6 + uprog * 4.5
+			_ult_aura_ring.scale = Vector3(s_aura, s_aura, 1.0)
+			_ult_aura_ring.rotation.z = uprog * 12.0
+		else:
+			_ult_aura_ring.visible = false
+
+		# Phase 2: Impact at uprog >= 0.38 -> Pillar + Shockwave + 80-star burst + Damage!
+		if uprog >= 0.38 and not _ult_impact_done:
+			_ult_impact_done = true
+			_shake_timer = 0.48
+			_ult_cam_pos = Vector3(-1.2, 2.35, 7.6)
+			_ult_cam_look = Vector3(-2.6, 1.35, -0.3)
+
+			_ult_pillar.visible = true
+			_ult_shockwave.position = Vector3(-2.9, 0.04, -0.3)
+			_ult_shockwave.modulate = _ult_seq_color
+			_ult_shockwave.scale = Vector3(0.5, 0.5, 1.0)
+			_ult_shockwave.visible = true
+
+			_ult_particles.position = Vector3(-2.9, 1.4, -0.2)
+			_ult_particles.color = _ult_seq_color
+			_ult_particles.restart()
+			_ult_particles.emitting = true
+
+			var dmg := randi_range(310, 395)
+			for e in _enemies:
+				_apply_damage(e, dmg, _ult_seq_color, "ULT! -%d" % dmg)
+
+		if uprog >= 0.38:
+			var imp_t: float = clampf((uprog - 0.38) / 0.55, 0.0, 1.0)
+			_ult_pillar_mat.albedo_color = Color(_ult_seq_color.r, _ult_seq_color.g, _ult_seq_color.b, (1.0 - imp_t) * 0.72)
+			_ult_pillar.scale = Vector3(1.0 + imp_t * 0.6, 1.0, 1.0 + imp_t * 0.6)
+			var sw_s: float = 0.6 + imp_t * 6.0
+			_ult_shockwave.scale = Vector3(sw_s, sw_s, 1.0)
+			_ult_shockwave.modulate = Color(_ult_seq_color.r, _ult_seq_color.g, _ult_seq_color.b, (1.0 - imp_t) * 0.95)
+
+		if _ult_seq_timer <= 0.0:
+			_ult_pillar.visible = false
+			_ult_shockwave.visible = false
+			_ult_aura_ring.visible = false
+			_ult_seq_hero_idx = -1
 
 	# Animate heroines with independent per-heroine attack speeds!
 	for i in _heroes.size():
@@ -1132,7 +1274,18 @@ func _process(delta: float) -> void:
 		else:
 			spr.modulate = Color.WHITE
 
-		if float(h["atk_timer"]) > 0.0:
+		if i == _ult_seq_hero_idx and _ult_seq_timer > 0.0:
+			h["atk_timer"] = maxf(0.0, _ult_seq_timer)
+			var up: float = clampf(1.0 - (_ult_seq_timer / _ult_seq_dur), 0.0, 1.0)
+			var atk: Array = h["attack"]
+			if atk.size() > 0:
+				var fi: int = clampi(int(fmod(up * 2.0, 1.0) * atk.size()), 0, atk.size() - 1)
+				spr.texture = atk[fi]
+			var dash_x: float = -sin(up * PI) * 2.85
+			var leap_y: float = sin(up * PI) * 0.65
+			root.position = (h["base_pos"] as Vector3) + Vector3(dash_x, leap_y, 0.0)
+			spr.modulate = Color(1.35, 1.25, 1.05)
+		elif float(h["atk_timer"]) > 0.0:
 			h["atk_timer"] = maxf(0.0, float(h["atk_timer"]) - dt)
 			var dur: float = float(h["atk_dur"])
 			var p: float = 1.0 - (float(h["atk_timer"]) / dur)
