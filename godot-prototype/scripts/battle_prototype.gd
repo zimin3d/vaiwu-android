@@ -25,9 +25,9 @@ const HERO_SLOTS_3D := [
 ]
 
 const ENEMY_SLOTS_3D := [
-	{"name": "Slime", "base": "monster_slime", "pos": Vector3(-3.70, 0.0, -0.45), "fly": 0.0,  "height": 1.35, "atb_rate": 0.19, "hp": 380.0},
-	{"name": "Golem", "base": "monster_golem", "pos": Vector3(-2.10, 0.0,  0.60), "fly": 0.0,  "height": 2.05, "atb_rate": 0.12, "hp": 580.0},
-	{"name": "Bat",   "base": "monster_bat",   "pos": Vector3(-2.95, 0.0, -1.05), "fly": 1.15, "height": 1.15, "atb_rate": 0.24, "hp": 320.0},
+	{"name": "Slime", "base": "monster_slime_side", "pos": Vector3(-3.70, 0.0, -0.45), "fly": 0.0,  "height": 1.40, "atb_rate": 0.19, "hp": 380.0},
+	{"name": "Golem", "base": "monster_golem_side", "pos": Vector3(-2.10, 0.0,  0.60), "fly": 0.0,  "height": 2.15, "atb_rate": 0.12, "hp": 580.0},
+	{"name": "Bat",   "base": "monster_bat_side",   "pos": Vector3(-2.95, 0.0, -1.05), "fly": 1.15, "height": 1.25, "atb_rate": 0.24, "hp": 320.0},
 ]
 
 var _cam: Camera3D
@@ -481,7 +481,7 @@ func _spawn_enemies() -> void:
 
 		var sh := Sprite3D.new()
 		sh.texture = init_tex
-		sh.flip_h = true
+		sh.flip_h = false
 		sh.centered = true
 		sh.offset = Vector2(0, init_off)
 		sh.pixel_size = init_ps
@@ -497,14 +497,12 @@ func _spawn_enemies() -> void:
 		var spr := Sprite3D.new()
 		spr.texture = init_tex
 		spr.pixel_size = init_ps
-		spr.flip_h = true
+		spr.flip_h = false # already drawn in 3/4 side profile facing right toward heroines!
 		spr.centered = true
 		spr.offset = Vector2(0, init_off)
 		spr.position = Vector3(0, fly, 0)
-		spr.rotation_degrees = Vector3(0.0, 26.0, 0.0) # angled 3/4 sideways toward heroines
-		spr.double_sided = true
 		spr.shaded = false
-		spr.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		root.add_child(spr)
 
 		_enemies.append({
@@ -656,41 +654,41 @@ func _build_ui() -> void:
 	_btn_ult.pressed.connect(func(): _trigger_action(_active_hero_idx, 3))
 	skills_box.add_child(_btn_ult)
 
+	# KonoFan-style dramatic full-width Ultimate Cut-In banner with HUGE visible heroine!
 	_cutin_panel = Panel.new()
-	_cutin_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_cutin_panel.offset_left = -560
-	_cutin_panel.offset_right = 560
-	_cutin_panel.offset_top = -96
-	_cutin_panel.offset_bottom = 96
+	_cutin_panel.set_anchors_preset(Control.PRESET_HCENTER_WIDE)
+	_cutin_panel.anchor_top = 0.20
+	_cutin_panel.anchor_bottom = 0.72
+	_cutin_panel.offset_left = 0
+	_cutin_panel.offset_right = 0
 	var cs := StyleBoxFlat.new()
-	cs.bg_color = Color(0.08, 0.03, 0.16, 0.94)
-	cs.border_width_top = 4
-	cs.border_width_bottom = 4
-	cs.border_color = Color(1.0, 0.80, 0.22)
-	cs.set_corner_radius_all(20)
+	cs.bg_color = Color(0.07, 0.04, 0.16, 0.92)
+	cs.border_width_top = 6
+	cs.border_width_bottom = 6
+	cs.border_color = Color(1.0, 0.84, 0.24)
 	_cutin_panel.add_theme_stylebox_override("panel", cs)
 	_cutin_panel.visible = false
 	_battle_hud.add_child(_cutin_panel)
 
 	var cutin_hb := HBoxContainer.new()
 	cutin_hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	cutin_hb.offset_left = 22; cutin_hb.offset_top = 14; cutin_hb.offset_right = -22; cutin_hb.offset_bottom = -14
-	cutin_hb.add_theme_constant_override("separation", 24)
+	cutin_hb.offset_left = 80; cutin_hb.offset_top = 10; cutin_hb.offset_right = -80; cutin_hb.offset_bottom = -10
+	cutin_hb.add_theme_constant_override("separation", 36)
 	_cutin_panel.add_child(cutin_hb)
-
-	_cutin_portrait = TextureRect.new()
-	_cutin_portrait.custom_minimum_size = Vector2(160, 160)
-	_cutin_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_cutin_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	cutin_hb.add_child(_cutin_portrait)
 
 	_cutin_label = Label.new()
 	_cutin_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cutin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cutin_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_cutin_label.add_theme_font_size_override("font_size", 46)
-	_cutin_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42))
+	_cutin_label.add_theme_font_size_override("font_size", 64)
+	_cutin_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.45))
 	cutin_hb.add_child(_cutin_label)
+
+	_cutin_portrait = TextureRect.new()
+	_cutin_portrait.custom_minimum_size = Vector2(520, 520)
+	_cutin_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_cutin_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cutin_hb.add_child(_cutin_portrait)
 
 
 func _build_party_setup_ui() -> void:
@@ -1121,8 +1119,9 @@ func _trigger_action(hero_idx: int, kind: int) -> void:
 		_ult_cam_pos = hp + Vector3(-1.55, 1.85, 4.45)
 		_ult_cam_look = hp + Vector3(-0.45, 1.35, 0.0)
 
-		var slug: String = String(h["slug"])
-		_cutin_portrait.texture = _portraits[slug] as Texture2D if _portraits.has(slug) else null
+		var atk_arr: Array = h["attack"]
+		var cutin_tex: Texture2D = atk_arr[2] as Texture2D if atk_arr.size() > 2 else (_portraits[String(h["slug"])] as Texture2D if _portraits.has(String(h["slug"])) else null)
+		_cutin_portrait.texture = cutin_tex
 		_cutin_label.text = "%s\n%s" % [String(h["name"]).to_upper(), String(h["ult"])]
 		_cutin_timer = 0.72
 		_cutin_panel.visible = true
