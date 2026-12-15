@@ -1,20 +1,20 @@
 extends Node3D
 
 const ALL_HEROINES := [
-	{"slug": "rin",     "name": "Rin",     "role": "Fire AoE",     "foot_y": 194.0, "color": Color(1.00, 0.42, 0.30), "ult": "CRIMSON EXPLOSION!"},
-	{"slug": "akane",   "name": "Akane",   "role": "Fire Claw",    "foot_y": 189.0, "color": Color(1.00, 0.56, 0.22), "ult": "BLAZING FOX FANG!"},
-	{"slug": "vesper",  "name": "Vesper",  "role": "Dark Hex",     "foot_y": 187.0, "color": Color(0.72, 0.36, 1.00), "ult": "ABYSSAL ECLIPSE!"},
-	{"slug": "aoi",     "name": "Aoi",     "role": "Water Mage",   "foot_y": 191.0, "color": Color(0.30, 0.76, 1.00), "ult": "TIDAL TEMPEST!"},
-	{"slug": "hina",    "name": "Hina",    "role": "Wind Striker", "foot_y": 191.0, "color": Color(0.42, 0.92, 0.58), "ult": "GALE PALM STORM!"},
-	{"slug": "yuki",    "name": "Yuki",    "role": "Sakura Heal",  "foot_y": 191.0, "color": Color(0.84, 0.62, 1.00), "ult": "SAKURA BLESSING!"},
-	{"slug": "unicorn", "name": "Unicorn", "role": "Light Buff",   "foot_y": 194.0, "color": Color(1.00, 0.90, 0.44), "ult": "STARLIGHT RADIANCE!"},
-	{"slug": "kolobok", "name": "Kolobok", "role": "Earth Tank",   "foot_y": 134.0, "color": Color(0.96, 0.74, 0.26), "ult": "GOLDEN CRUST SLAM!"},
+	{"slug": "rin",     "name": "Rin",     "role": "Fire AoE",     "foot_y": 194.0, "atb_rate": 0.27, "atk_dur": 0.64, "idle_fps": 7.4, "spd": "Mid",   "color": Color(1.00, 0.42, 0.30), "ult": "CRIMSON EXPLOSION!"},
+	{"slug": "akane",   "name": "Akane",   "role": "Fire Claw",    "foot_y": 189.0, "atb_rate": 0.36, "atk_dur": 0.52, "idle_fps": 8.6, "spd": "Fast",  "color": Color(1.00, 0.56, 0.22), "ult": "BLAZING FOX FANG!"},
+	{"slug": "vesper",  "name": "Vesper",  "role": "Dark Hex",     "foot_y": 187.0, "atb_rate": 0.20, "atk_dur": 0.74, "idle_fps": 6.4, "spd": "Heavy", "color": Color(0.72, 0.36, 1.00), "ult": "ABYSSAL ECLIPSE!"},
+	{"slug": "aoi",     "name": "Aoi",     "role": "Water Mage",   "foot_y": 191.0, "atb_rate": 0.25, "atk_dur": 0.66, "idle_fps": 7.0, "spd": "Mid",   "color": Color(0.30, 0.76, 1.00), "ult": "TIDAL TEMPEST!"},
+	{"slug": "hina",    "name": "Hina",    "role": "Wind Striker", "foot_y": 191.0, "atb_rate": 0.42, "atk_dur": 0.46, "idle_fps": 9.2, "spd": "Fast",  "color": Color(0.42, 0.92, 0.58), "ult": "GALE PALM STORM!"},
+	{"slug": "yuki",    "name": "Yuki",    "role": "Sakura Heal",  "foot_y": 191.0, "atb_rate": 0.23, "atk_dur": 0.68, "idle_fps": 6.8, "spd": "Mid",   "color": Color(0.84, 0.62, 1.00), "ult": "SAKURA BLESSING!"},
+	{"slug": "unicorn", "name": "Unicorn", "role": "Light Buff",   "foot_y": 194.0, "atb_rate": 0.29, "atk_dur": 0.60, "idle_fps": 7.8, "spd": "Mid",   "color": Color(1.00, 0.90, 0.44), "ult": "STARLIGHT RADIANCE!"},
+	{"slug": "kolobok", "name": "Kolobok", "role": "Earth Tank",   "foot_y": 134.0, "atb_rate": 0.18, "atk_dur": 0.78, "idle_fps": 6.0, "spd": "Heavy", "color": Color(0.96, 0.74, 0.26), "ult": "GOLDEN CRUST SLAM!"},
 ]
 
 const STAGES := [
-	{"name": "Ruins",       "bg": "res://assets/backgrounds/party_bg_ruins.png",  "floor_tint": Color(0.42, 0.36, 0.34), "line_tint": Color(0.28, 0.78, 0.85, 0.35)},
-	{"name": "Forest",      "bg": "res://assets/backgrounds/party_bg_forest.png", "floor_tint": Color(0.24, 0.34, 0.22), "line_tint": Color(0.55, 0.88, 0.42, 0.30)},
-	{"name": "Dragon Lair", "bg": "res://assets/backgrounds/party_bg_dragon.png", "floor_tint": Color(0.20, 0.16, 0.26), "line_tint": Color(0.95, 0.42, 0.18, 0.35)},
+	{"name": "Ruins",       "bg": "res://assets/backgrounds/party_bg_ruins_pano.png",  "floor_tint": Color(0.42, 0.36, 0.34), "line_tint": Color(0.28, 0.78, 0.85, 0.35)},
+	{"name": "Forest",      "bg": "res://assets/backgrounds/party_bg_forest_pano.png", "floor_tint": Color(0.24, 0.34, 0.22), "line_tint": Color(0.55, 0.88, 0.42, 0.30)},
+	{"name": "Dragon Lair", "bg": "res://assets/backgrounds/party_bg_dragon_pano.png", "floor_tint": Color(0.20, 0.16, 0.26), "line_tint": Color(0.95, 0.42, 0.18, 0.35)},
 ]
 
 # Real 3D floor coordinates (Y = 0.0 is the exact stone floor!)
@@ -25,13 +25,14 @@ const HERO_SLOTS_3D := [
 ]
 
 const ENEMY_SLOTS_3D := [
-	{"name": "Slime", "base": "monster_slime", "pos": Vector3(-3.70, 0.0, -0.45), "fly": 0.0,  "height": 1.35, "hp": 380.0},
-	{"name": "Golem", "base": "monster_golem", "pos": Vector3(-2.10, 0.0,  0.60), "fly": 0.0,  "height": 2.05, "hp": 580.0},
-	{"name": "Bat",   "base": "monster_bat",   "pos": Vector3(-2.95, 0.0, -1.05), "fly": 1.15, "height": 1.15, "hp": 320.0},
+	{"name": "Slime", "base": "monster_slime", "pos": Vector3(-3.70, 0.0, -0.45), "fly": 0.0,  "height": 1.35, "atb_rate": 0.19, "hp": 380.0},
+	{"name": "Golem", "base": "monster_golem", "pos": Vector3(-2.10, 0.0,  0.60), "fly": 0.0,  "height": 2.05, "atb_rate": 0.12, "hp": 580.0},
+	{"name": "Bat",   "base": "monster_bat",   "pos": Vector3(-2.95, 0.0, -1.05), "fly": 1.15, "height": 1.15, "atb_rate": 0.24, "hp": 320.0},
 ]
 
 var _cam: Camera3D
-var _bg_sprite: Sprite3D
+var _bg_mesh: MeshInstance3D
+var _bg_mat: StandardMaterial3D
 var _floor_mesh: MeshInstance3D
 var _floor_mat: StandardMaterial3D
 var _target_ring: Sprite3D
@@ -40,6 +41,13 @@ var _hit_particles: CPUParticles3D
 var _ambient_particles: CPUParticles3D
 
 var _ui_layer: CanvasLayer
+var _battle_hud: Control
+var _setup_panel: Control
+var _setup_slot_cards: Array = []
+var _setup_roster_btns: Array = []
+var _setup_stage_btn: Button
+var _setup_start_btn: Button
+
 var _dim_overlay: ColorRect
 var _cutin_panel: Panel
 var _cutin_label: Label
@@ -53,13 +61,16 @@ var _btn_s1: Button
 var _btn_s2: Button
 var _btn_ult: Button
 
+var _portraits: Dictionary = {}
+var _selected_indices: Array[int] = [0, 1, 4] # Default: Rin, Akane, Hina
+var _in_battle := false
+
 var _hero_cards: Array = []
 var _heroes: Array = []
 var _enemies: Array = []
 var _float_texts: Array = []
 
 var _stage_idx := 0
-var _squad_offset := 0
 var _target_enemy_idx := 1
 var _active_hero_idx := 0
 var _auto_battle := false
@@ -76,14 +87,24 @@ var _cutin_timer := 0.0
 
 
 func _ready() -> void:
+	_load_portraits()
 	_build_environment_and_camera()
 	_build_arena_3d()
 	_build_particles_3d()
 	_build_rings_3d()
 	_build_ui()
+	_build_party_setup_ui()
 	_spawn_squad()
 	_spawn_enemies()
-	_update_hud()
+	_show_party_setup()
+
+
+func _load_portraits() -> void:
+	for spec in ALL_HEROINES:
+		var slug: String = String(spec["slug"])
+		var tex := load("res://assets/portraits/portrait_%s.png" % slug) as Texture2D
+		if tex != null:
+			_portraits[slug] = tex
 
 
 func _build_environment_and_camera() -> void:
@@ -98,14 +119,13 @@ func _build_environment_and_camera() -> void:
 	add_child(we)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42, -25, 0)
-	sun.light_energy = 1.1
+	sun.rotation_degrees = Vector3(-42, 28, 0)
+	sun.light_energy = 1.15
 	add_child(sun)
 
 	_cam = Camera3D.new()
 	_cam.fov = 38.0
 	_cam.position = Vector3(0.0, 2.70, 9.60)
-	_cam.current = true
 	add_child(_cam)
 	_cam.look_at(Vector3(0.0, 1.25, 0.0), Vector3.UP)
 
@@ -113,7 +133,7 @@ func _build_environment_and_camera() -> void:
 func _make_circle_tex(col: Color, ring_only: bool) -> ImageTexture:
 	var sz := 128
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	var c := (sz - 1) * 0.5
+	var c := float(sz) * 0.5
 	for y in sz:
 		for x in sz:
 			var dx := (x - c) / c
@@ -149,25 +169,59 @@ func _make_floor_tex(base_col: Color, line_col: Color) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+func _build_curved_backdrop_mesh(radius: float, height: float, y_bottom: float, arc_deg: float, segments: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half_rad: float = deg_to_rad(arc_deg * 0.5)
+	for i in segments:
+		var t0: float = float(i) / float(segments)
+		var t1: float = float(i + 1) / float(segments)
+		var a0: float = lerpf(-half_rad, half_rad, t0)
+		var a1: float = lerpf(-half_rad, half_rad, t1)
+
+		var x0: float = sin(a0) * radius
+		var z0: float = -cos(a0) * radius
+		var x1: float = sin(a1) * radius
+		var z1: float = -cos(a1) * radius
+
+		var p00 := Vector3(x0, y_bottom, z0)
+		var p10 := Vector3(x1, y_bottom, z1)
+		var p01 := Vector3(x0, y_bottom + height, z0)
+		var p11 := Vector3(x1, y_bottom + height, z1)
+
+		# Tri 1
+		st.set_uv(Vector2(t0, 1.0)); st.add_vertex(p00)
+		st.set_uv(Vector2(t1, 1.0)); st.add_vertex(p10)
+		st.set_uv(Vector2(t1, 0.0)); st.add_vertex(p11)
+		# Tri 2
+		st.set_uv(Vector2(t0, 1.0)); st.add_vertex(p00)
+		st.set_uv(Vector2(t1, 0.0)); st.add_vertex(p11)
+		st.set_uv(Vector2(t0, 0.0)); st.add_vertex(p01)
+	return st.commit()
+
+
 func _build_arena_3d() -> void:
 	# Real 3D floor plane at Y = 0.0
 	_floor_mesh = MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(26.0, 8.5)
+	plane.size = Vector2(30.0, 12.0)
 	_floor_mesh.mesh = plane
-	_floor_mesh.position = Vector3(0.0, 0.0, 0.2)
+	_floor_mesh.position = Vector3(0.0, 0.0, 0.0)
 	_floor_mat = StandardMaterial3D.new()
-	_floor_mat.uv1_scale = Vector3(7.0, 2.5, 1.0)
+	_floor_mat.uv1_scale = Vector3(8.0, 3.2, 1.0)
 	_floor_mat.roughness = 0.85
 	_floor_mesh.material_override = _floor_mat
 	add_child(_floor_mesh)
 
-	# Huge 3D parallax backdrop behind the floor (edge-to-edge, meeting the floor)
-	_bg_sprite = Sprite3D.new()
-	_bg_sprite.position = Vector3(0.0, 3.15, -4.3)
-	_bg_sprite.pixel_size = 0.0168
-	_bg_sprite.shaded = false
-	add_child(_bg_sprite)
+	# 170-degree curved panoramic 3D backdrop wrapping around the arena (no edges visible during 3D camera swoop!)
+	_bg_mesh = MeshInstance3D.new()
+	_bg_mesh.mesh = _build_curved_backdrop_mesh(11.5, 10.5, -0.6, 170.0, 36)
+	_bg_mesh.position = Vector3(0.0, 0.0, 2.2)
+	_bg_mat = StandardMaterial3D.new()
+	_bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_bg_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_bg_mesh.material_override = _bg_mat
+	add_child(_bg_mesh)
 
 	_apply_stage()
 
@@ -176,12 +230,11 @@ func _apply_stage() -> void:
 	var st: Dictionary = STAGES[_stage_idx]
 	var tex := load(String(st["bg"])) as Texture2D
 	if tex != null:
-		_bg_sprite.texture = tex
+		_bg_mat.albedo_texture = tex
 	_floor_mat.albedo_texture = _make_floor_tex(st["floor_tint"] as Color, st["line_tint"] as Color)
 
 
 func _build_particles_3d() -> void:
-	# Ambient 3D floating fireflies across the arena
 	_ambient_particles = CPUParticles3D.new()
 	_ambient_particles.position = Vector3(0.0, 1.8, 0.0)
 	_ambient_particles.amount = 36
@@ -203,7 +256,6 @@ func _build_particles_3d() -> void:
 	_ambient_particles.mesh = quad
 	add_child(_ambient_particles)
 
-	# 3D elemental hit burst
 	_hit_particles = CPUParticles3D.new()
 	_hit_particles.emitting = false
 	_hit_particles.one_shot = true
@@ -248,9 +300,9 @@ func _spawn_squad() -> void:
 			h["root"].queue_free()
 	_heroes.clear()
 
-	var shadow_tex := _make_circle_tex(Color(0, 0, 0, 0.48), false)
 	for i in 3:
-		var spec: Dictionary = ALL_HEROINES[(_squad_offset + i) % ALL_HEROINES.size()]
+		var idx: int = _selected_indices[i] if i < _selected_indices.size() else i
+		var spec: Dictionary = ALL_HEROINES[clampi(idx, 0, ALL_HEROINES.size() - 1)]
 		var base_pos: Vector3 = HERO_SLOTS_3D[i]
 
 		var idle_frames: Array[Texture2D] = []
@@ -286,7 +338,7 @@ func _spawn_squad() -> void:
 			spr.texture = idle_frames[0]
 		spr.pixel_size = 0.0068
 		spr.centered = true
-		spr.offset = Vector2(0, foot_y) # Exact per-heroine foot anchor on Y = 0.0 floor
+		spr.offset = Vector2(0, foot_y)
 		spr.shaded = false
 		spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 		root.add_child(spr)
@@ -295,8 +347,12 @@ func _spawn_squad() -> void:
 			"slug": spec["slug"],
 			"name": spec["name"],
 			"role": spec["role"],
+			"spd": spec["spd"],
 			"ult": spec["ult"],
 			"color": spec["color"],
+			"atb_rate": float(spec["atb_rate"]),
+			"atk_dur": float(spec["atk_dur"]),
+			"idle_fps": float(spec["idle_fps"]),
 			"idle": idle_frames,
 			"attack": atk_frames,
 			"root": root,
@@ -305,8 +361,8 @@ func _spawn_squad() -> void:
 			"base_pos": base_pos,
 			"hp": 220.0,
 			"max_hp": 220.0,
-			"atb": 0.45 + i * 0.22,
-			"super": 55.0 + i * 20.0,
+			"atb": 0.20 + i * 0.28,
+			"super": 45.0 + i * 20.0,
 			"s1_cd": 0.0,
 			"s2_cd": 0.0,
 			"atk_timer": 0.0,
@@ -321,7 +377,6 @@ func _spawn_enemies() -> void:
 			e["root"].queue_free()
 	_enemies.clear()
 
-	var shadow_tex := _make_circle_tex(Color(0, 0, 0, 0.48), false)
 	for i in ENEMY_SLOTS_3D.size():
 		var d: Dictionary = ENEMY_SLOTS_3D[i]
 		var base_pos: Vector3 = d["pos"]
@@ -361,7 +416,7 @@ func _spawn_enemies() -> void:
 		var spr := Sprite3D.new()
 		spr.texture = init_tex
 		spr.pixel_size = init_ps
-		spr.flip_h = true # face right toward heroines
+		spr.flip_h = true
 		spr.centered = true
 		spr.offset = Vector2(0, init_off)
 		spr.position = Vector3(0, fly, 0)
@@ -376,11 +431,12 @@ func _spawn_enemies() -> void:
 			"sprite": spr,
 			"shadow": sh,
 			"height": target_h,
+			"atb_rate": float(d["atb_rate"]),
 			"base_pos": base_pos,
 			"fly": fly,
 			"hp": float(d["hp"]),
 			"max_hp": float(d["hp"]),
-			"atb": 0.15 + i * 0.25,
+			"atb": 0.15 + i * 0.27,
 			"hit_flash": 0.0,
 		})
 	_target_enemy_idx = 1
@@ -390,217 +446,551 @@ func _build_ui() -> void:
 	_ui_layer = CanvasLayer.new()
 	add_child(_ui_layer)
 
+	_battle_hud = Control.new()
+	_battle_hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_battle_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_layer.add_child(_battle_hud)
+
 	_dim_overlay = ColorRect.new()
 	_dim_overlay.color = Color(0.02, 0.01, 0.06, 0.0)
 	_dim_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dim_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui_layer.add_child(_dim_overlay)
+	_battle_hud.add_child(_dim_overlay)
 
-	_cutin_panel = Panel.new()
-	_cutin_panel.position = Vector2(0, 380)
-	_cutin_panel.size = Vector2(1920, 140)
-	_cutin_panel.visible = false
-	_cutin_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var c_style := StyleBoxFlat.new()
-	c_style.bg_color = Color(0.12, 0.06, 0.22, 0.90)
-	c_style.border_width_top = 4
-	c_style.border_width_bottom = 4
-	c_style.border_color = Color(1.0, 0.85, 0.25)
-	_cutin_panel.add_theme_stylebox_override("panel", c_style)
-	_ui_layer.add_child(_cutin_panel)
-
-	_cutin_label = Label.new()
-	_cutin_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_cutin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cutin_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_cutin_label.add_theme_font_size_override("font_size", 56)
-	_cutin_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.65))
-	_cutin_panel.add_child(_cutin_label)
-
-	# Top HUD bar
-	var top_bar := ColorRect.new()
-	top_bar.color = Color(0.06, 0.05, 0.13, 0.80)
+	# Top bar
+	var top_bar := Panel.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_bottom = 96
-	_ui_layer.add_child(top_bar)
+	top_bar.offset_bottom = 92
+	var ts := StyleBoxFlat.new()
+	ts.bg_color = Color(0.06, 0.06, 0.12, 0.82)
+	top_bar.add_theme_stylebox_override("panel", ts)
+	_battle_hud.add_child(top_bar)
 
 	_wave_label = Label.new()
 	_wave_label.position = Vector2(28, 22)
-	_wave_label.add_theme_font_size_override("font_size", 32)
+	_wave_label.add_theme_font_size_override("font_size", 34)
+	_wave_label.add_theme_color_override("font_color", Color(0.95, 0.96, 1.0))
 	top_bar.add_child(_wave_label)
 
 	_timer_label = Label.new()
 	_timer_label.position = Vector2(680, 22)
 	_timer_label.add_theme_font_size_override("font_size", 34)
-	_timer_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
+	_timer_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.45))
 	top_bar.add_child(_timer_label)
 
-	var btn_stage := _make_button("Stage", Vector2(920, 14), Vector2(175, 68), Color(0.24, 0.32, 0.56), 25)
+	var top_btns := HBoxContainer.new()
+	top_btns.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	top_btns.offset_left = -990
+	top_btns.offset_top = 14
+	top_btns.offset_right = -24
+	top_btns.offset_bottom = 78
+	top_btns.alignment = BoxContainer.ALIGNMENT_END
+	top_btns.add_theme_constant_override("separation", 12)
+	top_bar.add_child(top_btns)
+
+	var btn_stage := _make_pill_btn("Stage", Color(0.24, 0.32, 0.56), 145)
 	btn_stage.pressed.connect(func():
 		_stage_idx = (_stage_idx + 1) % STAGES.size()
 		_apply_stage()
-		_update_hud()
 	)
-	top_bar.add_child(btn_stage)
+	top_btns.add_child(btn_stage)
 
-	var btn_squad := _make_button("Squad", Vector2(1108, 14), Vector2(175, 68), Color(0.42, 0.25, 0.58), 25)
-	btn_squad.pressed.connect(func():
-		_squad_offset = (_squad_offset + 3) % ALL_HEROINES.size()
-		_spawn_squad()
-		_update_hud()
-	)
-	top_bar.add_child(btn_squad)
+	var btn_party := _make_pill_btn("Party", Color(0.46, 0.26, 0.58), 145)
+	btn_party.pressed.connect(_show_party_setup)
+	top_btns.add_child(btn_party)
 
-	_btn_cam = _make_button("Cam: 3D", Vector2(1296, 14), Vector2(185, 68), Color(0.26, 0.40, 0.52), 25)
+	_btn_cam = _make_pill_btn("Cam: 3D", Color(0.24, 0.44, 0.54), 170)
 	_btn_cam.pressed.connect(func():
 		_low_angle_cam = not _low_angle_cam
 		_btn_cam.text = "Cam: Low" if _low_angle_cam else "Cam: 3D"
 	)
-	top_bar.add_child(_btn_cam)
+	top_btns.add_child(_btn_cam)
 
-	_btn_speed = _make_button("1x", Vector2(1494, 14), Vector2(125, 68), Color(0.32, 0.30, 0.46), 25)
+	_btn_speed = _make_pill_btn("1x", Color(0.26, 0.28, 0.40), 115)
 	_btn_speed.pressed.connect(func():
 		_speed_mult = 2.0 if _speed_mult < 1.5 else 1.0
 		_btn_speed.text = "2x" if _speed_mult > 1.5 else "1x"
 	)
-	top_bar.add_child(_btn_speed)
+	top_btns.add_child(_btn_speed)
 
-	_btn_auto = _make_button("AUTO: OFF", Vector2(1632, 14), Vector2(260, 68), Color(0.20, 0.46, 0.34), 25)
+	_btn_auto = _make_pill_btn("AUTO: OFF", Color(0.18, 0.54, 0.34), 220)
 	_btn_auto.pressed.connect(func():
 		_auto_battle = not _auto_battle
 		_btn_auto.text = "AUTO: ON" if _auto_battle else "AUTO: OFF"
 	)
-	top_bar.add_child(_btn_auto)
+	top_btns.add_child(_btn_auto)
 
-	# Bottom KonoFan Party Cards + Skill Command Dock
-	var bot_bar := ColorRect.new()
-	bot_bar.color = Color(0.05, 0.04, 0.11, 0.88)
+	# Bottom KonoFan HUD dock
+	var bot_bar := Panel.new()
 	bot_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bot_bar.offset_top = -182
-	_ui_layer.add_child(bot_bar)
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color(0.05, 0.05, 0.11, 0.90)
+	bs.border_width_top = 2
+	bs.border_color = Color(0.32, 0.44, 0.68, 0.65)
+	bot_bar.add_theme_stylebox_override("panel", bs)
+	_battle_hud.add_child(bot_bar)
 
-	_hero_cards.clear()
+	var bot_row := HBoxContainer.new()
+	bot_row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bot_row.offset_left = 20
+	bot_row.offset_top = 14
+	bot_row.offset_right = -20
+	bot_row.offset_bottom = -14
+	bot_row.add_theme_constant_override("separation", 14)
+	bot_bar.add_child(bot_row)
+
+	var cards_box := HBoxContainer.new()
+	cards_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cards_box.size_flags_stretch_ratio = 1.15
+	cards_box.add_theme_constant_override("separation", 12)
+	bot_row.add_child(cards_box)
+
 	for i in 3:
-		var card := Panel.new()
-		card.position = Vector2(24 + i * 314, 16)
-		card.size = Vector2(298, 150)
-		var st := StyleBoxFlat.new()
-		st.bg_color = Color(0.11, 0.09, 0.20, 0.95)
-		st.corner_radius_top_left = 14
-		st.corner_radius_top_right = 14
-		st.corner_radius_bottom_left = 14
-		st.corner_radius_bottom_right = 14
-		st.border_width_left = 3
-		st.border_width_right = 3
-		st.border_width_top = 3
-		st.border_width_bottom = 3
-		st.border_color = Color(0.28, 0.24, 0.44)
-		card.add_theme_stylebox_override("panel", st)
-		bot_bar.add_child(card)
+		var card := _make_hero_card(i)
+		cards_box.add_child(card["panel"])
+		_hero_cards.append(card)
+
+	var skills_box := HBoxContainer.new()
+	skills_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skills_box.size_flags_stretch_ratio = 1.0
+	skills_box.add_theme_constant_override("separation", 12)
+	bot_row.add_child(skills_box)
+
+	_btn_atk = _make_skill_btn("ATTACK", Color(0.22, 0.46, 0.86))
+	_btn_atk.pressed.connect(func(): _trigger_action(_active_hero_idx, 0))
+	skills_box.add_child(_btn_atk)
+
+	_btn_s1 = _make_skill_btn("SKILL 1\nAoE", Color(0.84, 0.34, 0.22))
+	_btn_s1.pressed.connect(func(): _trigger_action(_active_hero_idx, 1))
+	skills_box.add_child(_btn_s1)
+
+	_btn_s2 = _make_skill_btn("SKILL 2\nHeal", Color(0.16, 0.62, 0.44))
+	_btn_s2.pressed.connect(func(): _trigger_action(_active_hero_idx, 2))
+	skills_box.add_child(_btn_s2)
+
+	_btn_ult = _make_skill_btn("ULTIMATE\nSUPER", Color(0.92, 0.64, 0.14))
+	_btn_ult.pressed.connect(func(): _trigger_action(_active_hero_idx, 3))
+	skills_box.add_child(_btn_ult)
+
+	_cutin_panel = Panel.new()
+	_cutin_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_cutin_panel.offset_left = -520
+	_cutin_panel.offset_right = 520
+	_cutin_panel.offset_top = -78
+	_cutin_panel.offset_bottom = 78
+	var cs := StyleBoxFlat.new()
+	cs.bg_color = Color(0.10, 0.04, 0.18, 0.92)
+	cs.border_width_top = 4
+	cs.border_width_bottom = 4
+	cs.border_color = Color(1.0, 0.80, 0.22)
+	cs.set_corner_radius_all(18)
+	_cutin_panel.add_theme_stylebox_override("panel", cs)
+	_cutin_panel.visible = false
+	_battle_hud.add_child(_cutin_panel)
+
+	_cutin_label = Label.new()
+	_cutin_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cutin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cutin_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_cutin_label.add_theme_font_size_override("font_size", 46)
+	_cutin_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42))
+	_cutin_panel.add_child(_cutin_label)
+
+
+func _build_party_setup_ui() -> void:
+	_setup_panel = Panel.new()
+	_setup_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg_sb := StyleBoxFlat.new()
+	bg_sb.bg_color = Color(0.04, 0.04, 0.09, 0.84)
+	_setup_panel.add_theme_stylebox_override("panel", bg_sb)
+	_ui_layer.add_child(_setup_panel)
+
+	var main_vb := VBoxContainer.new()
+	main_vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	main_vb.offset_left = 48
+	main_vb.offset_top = 28
+	main_vb.offset_right = -48
+	main_vb.offset_bottom = -28
+	main_vb.add_theme_constant_override("separation", 18)
+	_setup_panel.add_child(main_vb)
+
+	# Title
+	var title := Label.new()
+	title.text = "PARTY SETUP  —  SELECT 3 HEROINES"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 40)
+	title.add_theme_color_override("font_color", Color(1.0, 0.92, 0.55))
+	main_vb.add_child(title)
+
+	# Selected 3 Party Slots (with square bust portraits!)
+	var slots_hb := HBoxContainer.new()
+	slots_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	slots_hb.add_theme_constant_override("separation", 24)
+	slots_hb.custom_minimum_size = Vector2(0, 150)
+	main_vb.add_child(slots_hb)
+
+	for s in 3:
+		var slot_btn := Button.new()
+		slot_btn.custom_minimum_size = Vector2(440, 140)
+		var ssb := StyleBoxFlat.new()
+		ssb.bg_color = Color(0.11, 0.12, 0.22, 0.96)
+		ssb.border_width_left = 3; ssb.border_width_right = 3; ssb.border_width_top = 3; ssb.border_width_bottom = 3
+		ssb.border_color = Color(1.0, 0.82, 0.28, 0.85)
+		ssb.set_corner_radius_all(16)
+		slot_btn.add_theme_stylebox_override("normal", ssb)
+		slot_btn.add_theme_stylebox_override("hover", ssb)
+		slot_btn.add_theme_stylebox_override("pressed", ssb)
+		var slot_idx := s
+		slot_btn.pressed.connect(func():
+			if slot_idx < _selected_indices.size():
+				_selected_indices.remove_at(slot_idx)
+				_refresh_party_setup()
+		)
+		slots_hb.add_child(slot_btn)
+
+		var hb := HBoxContainer.new()
+		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hb.offset_left = 14; hb.offset_top = 12; hb.offset_right = -14; hb.offset_bottom = -12
+		hb.add_theme_constant_override("separation", 16)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_btn.add_child(hb)
+
+		var portrait := TextureRect.new()
+		portrait.custom_minimum_size = Vector2(114, 114)
+		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(portrait)
+
+		var info_vb := VBoxContainer.new()
+		info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		info_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(info_vb)
 
 		var name_lbl := Label.new()
-		name_lbl.position = Vector2(16, 10)
-		name_lbl.add_theme_font_size_override("font_size", 26)
-		card.add_child(name_lbl)
+		name_lbl.add_theme_font_size_override("font_size", 30)
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		info_vb.add_child(name_lbl)
 
-		var role_lbl := Label.new()
-		role_lbl.position = Vector2(150, 14)
-		role_lbl.add_theme_font_size_override("font_size", 20)
-		role_lbl.add_theme_color_override("font_color", Color(0.78, 0.76, 0.92))
-		card.add_child(role_lbl)
+		var sub_lbl := Label.new()
+		sub_lbl.add_theme_font_size_override("font_size", 22)
+		sub_lbl.add_theme_color_override("font_color", Color(0.75, 0.84, 0.98))
+		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		info_vb.add_child(sub_lbl)
 
-		var hp_bg := ColorRect.new()
-		hp_bg.color = Color(0.06, 0.05, 0.10)
-		hp_bg.position = Vector2(16, 54)
-		hp_bg.size = Vector2(266, 20)
-		card.add_child(hp_bg)
-		var hp_fill := ColorRect.new()
-		hp_fill.color = Color(0.24, 0.84, 0.46)
-		hp_fill.size = Vector2(266, 20)
-		hp_bg.add_child(hp_fill)
+		_setup_slot_cards.append({"btn": slot_btn, "portrait": portrait, "name": name_lbl, "sub": sub_lbl})
 
-		var atb_bg := ColorRect.new()
-		atb_bg.color = Color(0.06, 0.05, 0.10)
-		atb_bg.position = Vector2(16, 84)
-		atb_bg.size = Vector2(266, 14)
-		card.add_child(atb_bg)
-		var atb_fill := ColorRect.new()
-		atb_fill.color = Color(0.26, 0.78, 1.00)
-		atb_fill.size = Vector2(120, 14)
-		atb_bg.add_child(atb_fill)
+	# 8-Heroine Roster Grid (4x2) with bust portraits
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 16)
+	main_vb.add_child(grid)
 
-		var sup_bg := ColorRect.new()
-		sup_bg.color = Color(0.06, 0.05, 0.10)
-		sup_bg.position = Vector2(16, 108)
-		sup_bg.size = Vector2(266, 14)
-		card.add_child(sup_bg)
-		var sup_fill := ColorRect.new()
-		sup_fill.color = Color(1.00, 0.82, 0.22)
-		sup_fill.size = Vector2(120, 14)
-		sup_bg.add_child(sup_fill)
+	for i in ALL_HEROINES.size():
+		var spec: Dictionary = ALL_HEROINES[i]
+		var slug: String = String(spec["slug"])
+		var btn := Button.new()
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var hero_i := i
+		btn.pressed.connect(func(): _toggle_hero_in_party(hero_i))
+		grid.add_child(btn)
 
-		var idx_copy := i
-		var click_btn := Button.new()
-		click_btn.flat = true
-		click_btn.set_anchors_preset(Control.PRESET_FULL_RECT)
-		click_btn.pressed.connect(func(): _active_hero_idx = idx_copy)
-		card.add_child(click_btn)
+		var hb := HBoxContainer.new()
+		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hb.offset_left = 14; hb.offset_top = 12; hb.offset_right = -14; hb.offset_bottom = -12
+		hb.add_theme_constant_override("separation", 14)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(hb)
 
-		_hero_cards.append({
-			"panel": card, "style": st, "name": name_lbl, "role": role_lbl,
-			"hp": hp_fill, "atb": atb_fill, "sup": sup_fill,
-		})
+		var port := TextureRect.new()
+		port.custom_minimum_size = Vector2(132, 132)
+		port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		port.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if _portraits.has(slug):
+			port.texture = _portraits[slug] as Texture2D
+		hb.add_child(port)
 
-	_btn_atk = _make_button("ATTACK", Vector2(980, 26), Vector2(215, 130), Color(0.20, 0.44, 0.76), 26)
-	_btn_atk.pressed.connect(func(): _trigger_action(0))
-	bot_bar.add_child(_btn_atk)
+		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(vb)
 
-	_btn_s1 = _make_button("SKILL 1\nAoE", Vector2(1210, 26), Vector2(215, 130), Color(0.78, 0.34, 0.22), 24)
-	_btn_s1.pressed.connect(func(): _trigger_action(1))
-	bot_bar.add_child(_btn_s1)
+		var nl := Label.new()
+		nl.text = String(spec["name"])
+		nl.add_theme_font_size_override("font_size", 28)
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(nl)
 
-	_btn_s2 = _make_button("SKILL 2\nHeal", Vector2(1440, 26), Vector2(215, 130), Color(0.18, 0.56, 0.44), 24)
-	_btn_s2.pressed.connect(func(): _trigger_action(2))
-	bot_bar.add_child(_btn_s2)
+		var rl := Label.new()
+		rl.text = String(spec["role"])
+		rl.add_theme_font_size_override("font_size", 20)
+		rl.add_theme_color_override("font_color", Color(0.75, 0.80, 0.92))
+		rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(rl)
 
-	_btn_ult = _make_button("ULTIMATE\nSUPER", Vector2(1670, 26), Vector2(226, 130), Color(0.86, 0.64, 0.12), 25)
-	_btn_ult.pressed.connect(func(): _trigger_action(3))
-	bot_bar.add_child(_btn_ult)
+		var sl := Label.new()
+		sl.text = "SPD: %s (%.1f/s)" % [String(spec["spd"]), float(spec["atb_rate"])]
+		sl.add_theme_font_size_override("font_size", 19)
+		sl.add_theme_color_override("font_color", spec["color"] as Color)
+		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(sl)
+
+		var badge := Label.new()
+		badge.add_theme_font_size_override("font_size", 22)
+		badge.add_theme_color_override("font_color", Color(1.0, 0.92, 0.35))
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(badge)
+
+		_setup_roster_btns.append({"btn": btn, "badge": badge, "color": spec["color"] as Color})
+
+	# Bottom bar: Stage toggle + START BATTLE
+	var foot_hb := HBoxContainer.new()
+	foot_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot_hb.add_theme_constant_override("separation", 28)
+	foot_hb.custom_minimum_size = Vector2(0, 88)
+	main_vb.add_child(foot_hb)
+
+	_setup_stage_btn = _make_pill_btn("Stage: Ruins", Color(0.24, 0.34, 0.56), 340)
+	_setup_stage_btn.custom_minimum_size = Vector2(340, 82)
+	_setup_stage_btn.pressed.connect(func():
+		_stage_idx = (_stage_idx + 1) % STAGES.size()
+		_apply_stage()
+		_refresh_party_setup()
+	)
+	foot_hb.add_child(_setup_stage_btn)
+
+	_setup_start_btn = _make_pill_btn("START BATTLE", Color(0.18, 0.66, 0.36), 440)
+	_setup_start_btn.custom_minimum_size = Vector2(440, 82)
+	_setup_start_btn.add_theme_font_size_override("font_size", 34)
+	_setup_start_btn.pressed.connect(_start_battle)
+	foot_hb.add_child(_setup_start_btn)
 
 
-func _make_button(label: String, pos: Vector2, sz: Vector2, bg: Color, fsize: int) -> Button:
+func _toggle_hero_in_party(idx: int) -> void:
+	var pos := _selected_indices.find(idx)
+	if pos >= 0:
+		_selected_indices.remove_at(pos)
+	elif _selected_indices.size() < 3:
+		_selected_indices.append(idx)
+	_refresh_party_setup()
+
+
+func _refresh_party_setup() -> void:
+	for s in 3:
+		var card: Dictionary = _setup_slot_cards[s]
+		var port: TextureRect = card["portrait"]
+		var nl: Label = card["name"]
+		var sl: Label = card["sub"]
+		if s < _selected_indices.size():
+			var spec: Dictionary = ALL_HEROINES[_selected_indices[s]]
+			var slug: String = String(spec["slug"])
+			port.texture = _portraits[slug] as Texture2D if _portraits.has(slug) else null
+			nl.text = "#%d  %s" % [s + 1, String(spec["name"])]
+			sl.text = "%s  •  %s" % [String(spec["role"]), String(spec["spd"])]
+		else:
+			port.texture = null
+			nl.text = "Slot %d — Empty" % (s + 1)
+			sl.text = "Tap a heroine below"
+
+	for i in _setup_roster_btns.size():
+		var item: Dictionary = _setup_roster_btns[i]
+		var btn: Button = item["btn"]
+		var badge: Label = item["badge"]
+		var col: Color = item["color"]
+		var pos := _selected_indices.find(i)
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(14)
+		sb.border_width_left = 3; sb.border_width_right = 3; sb.border_width_top = 3; sb.border_width_bottom = 3
+		if pos >= 0:
+			sb.bg_color = Color(0.14, 0.16, 0.28, 0.98)
+			sb.border_color = col
+			badge.text = "✓ SLOT %d" % (pos + 1)
+		else:
+			sb.bg_color = Color(0.08, 0.08, 0.15, 0.90)
+			sb.border_color = Color(0.28, 0.30, 0.44, 0.55)
+			badge.text = ""
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_stylebox_override("hover", sb)
+		btn.add_theme_stylebox_override("pressed", sb)
+
+	_setup_stage_btn.text = "Stage: %s" % String(STAGES[_stage_idx]["name"])
+	var ready := _selected_indices.size() == 3
+	_setup_start_btn.disabled = not ready
+	_setup_start_btn.text = "START BATTLE" if ready else "PICK %d MORE" % (3 - _selected_indices.size())
+	if ready:
+		_spawn_squad()
+
+
+func _show_party_setup() -> void:
+	_in_battle = false
+	_battle_hud.visible = false
+	_setup_panel.visible = true
+	_refresh_party_setup()
+
+
+func _start_battle() -> void:
+	if _selected_indices.size() != 3:
+		return
+	_spawn_squad()
+	_spawn_enemies()
+	_wave = 1
+	_battle_time = 90.0
+	_in_battle = true
+	_setup_panel.visible = false
+	_battle_hud.visible = true
+	_update_hud()
+
+
+func _make_pill_btn(label: String, bg: Color, min_w: float) -> Button:
 	var b := Button.new()
 	b.text = label
-	b.position = pos
-	b.size = sz
-	b.add_theme_font_size_override("font_size", fsize)
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.corner_radius_top_left = 14
-	style.corner_radius_top_right = 14
-	style.corner_radius_bottom_left = 14
-	style.corner_radius_bottom_right = 14
-	b.add_theme_stylebox_override("normal", style)
+	b.custom_minimum_size = Vector2(min_w, 60)
+	b.add_theme_font_size_override("font_size", 24)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(12)
+	b.add_theme_stylebox_override("normal", sb)
+	var hb := sb.duplicate() as StyleBoxFlat
+	hb.bg_color = bg.lightened(0.14)
+	b.add_theme_stylebox_override("hover", hb)
+	b.add_theme_stylebox_override("pressed", hb)
 	return b
 
 
+func _make_skill_btn(label: String, bg: Color) -> Button:
+	var b := Button.new()
+	b.text = label
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 26)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(14)
+	b.add_theme_stylebox_override("normal", sb)
+	var hb := sb.duplicate() as StyleBoxFlat
+	hb.bg_color = bg.lightened(0.15)
+	b.add_theme_stylebox_override("hover", hb)
+	b.add_theme_stylebox_override("pressed", hb)
+	var db := sb.duplicate() as StyleBoxFlat
+	db.bg_color = Color(0.16, 0.16, 0.22, 0.72)
+	b.add_theme_stylebox_override("disabled", db)
+	return b
+
+
+func _make_hero_card(idx: int) -> Dictionary:
+	var p := Button.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.10, 0.11, 0.20, 0.94)
+	sb.border_width_left = 2; sb.border_width_right = 2; sb.border_width_top = 2; sb.border_width_bottom = 2
+	sb.border_color = Color(0.32, 0.36, 0.52, 0.7)
+	sb.set_corner_radius_all(12)
+	p.add_theme_stylebox_override("normal", sb)
+	p.add_theme_stylebox_override("hover", sb)
+	p.add_theme_stylebox_override("pressed", sb)
+	p.pressed.connect(func(): _active_hero_idx = idx)
+
+	var hb := HBoxContainer.new()
+	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hb.offset_left = 10; hb.offset_top = 10; hb.offset_right = -10; hb.offset_bottom = -10
+	hb.add_theme_constant_override("separation", 10)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(hb)
+
+	var port := TextureRect.new()
+	port.custom_minimum_size = Vector2(96, 96)
+	port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	port.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(port)
+
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 5)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(vb)
+
+	var top_hb := HBoxContainer.new()
+	top_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(top_hb)
+
+	var name_l := Label.new()
+	name_l.add_theme_font_size_override("font_size", 24)
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_hb.add_child(name_l)
+
+	var role_l := Label.new()
+	role_l.add_theme_font_size_override("font_size", 18)
+	role_l.add_theme_color_override("font_color", Color(0.72, 0.78, 0.92))
+	role_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_hb.add_child(role_l)
+
+	var hp_bar := _make_bar(Color(0.24, 0.86, 0.44), 16)
+	var atb_bar := _make_bar(Color(0.32, 0.78, 1.00), 12)
+	var sup_bar := _make_bar(Color(1.00, 0.78, 0.20), 12)
+	vb.add_child(hp_bar)
+	vb.add_child(atb_bar)
+	vb.add_child(sup_bar)
+
+	return {"panel": p, "style": sb, "portrait": port, "name": name_l, "role": role_l, "hp": hp_bar, "atb": atb_bar, "super": sup_bar}
+
+
+func _make_bar(fill_col: Color, h: float) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, h)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.05, 0.05, 0.09, 0.95)
+	bg.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("background", bg)
+	var fl := StyleBoxFlat.new()
+	fl.bg_color = fill_col
+	fl.set_corner_radius_all(4)
+	bar.add_theme_stylebox_override("fill", fl)
+	return bar
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var click_pos: Vector2 = event.position
-		var best := 190.0
-		for i in _enemies.size():
-			var e: Dictionary = _enemies[i]
-			var sp := _cam.unproject_position((e["base_pos"] as Vector3) + Vector3(0, 1.0 + float(e["fly"]), 0))
-			var d := click_pos.distance_to(sp)
-			if d < best:
-				best = d
-				_target_enemy_idx = i
-
-
-func _trigger_action(kind: int) -> void:
-	if _heroes.is_empty() or _enemies.is_empty():
+	if not _in_battle:
 		return
-	var h: Dictionary = _heroes[_active_hero_idx]
+	var tap_pos := Vector2(-1, -1)
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tap_pos = event.position
+	elif event is InputEventScreenTouch and event.pressed:
+		tap_pos = event.position
+	if tap_pos.x < 0:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	if tap_pos.y < 100 or tap_pos.y > vp.y - 190:
+		return
+
+	var best_i := -1
+	var best_d := 220.0
+	for i in _enemies.size():
+		var ep: Vector3 = _enemies[i]["base_pos"]
+		var sp := _cam.unproject_position(ep + Vector3(0, 1.0 + float(_enemies[i]["fly"]), 0))
+		var d := tap_pos.distance_to(sp)
+		if d < best_d:
+			best_d = d
+			best_i = i
+	if best_i >= 0:
+		_target_enemy_idx = best_i
+
+
+func _trigger_action(hero_idx: int, kind: int) -> void:
+	if not _in_battle or _heroes.is_empty() or _enemies.is_empty():
+		return
+	var h: Dictionary = _heroes[clampi(hero_idx, 0, _heroes.size() - 1)]
 	if float(h["atk_timer"]) > 0.0:
 		return
 	if kind == 1 and float(h["s1_cd"]) > 0.0:
@@ -610,7 +1000,7 @@ func _trigger_action(kind: int) -> void:
 	if kind == 3 and float(h["super"]) < 100.0:
 		return
 
-	h["atk_timer"] = 0.64
+	h["atk_timer"] = float(h["atk_dur"])
 	h["atb"] = 0.0
 	if kind == 1: h["s1_cd"] = 8.0
 	if kind == 2: h["s2_cd"] = 12.0
@@ -624,7 +1014,6 @@ func _trigger_action(kind: int) -> void:
 			ally["hp"] = minf(float(ally["max_hp"]), float(ally["hp"]) + 65.0)
 			_spawn_float_text((ally["base_pos"] as Vector3) + Vector3(0, 2.5, 0), "+65 HP", Color(0.32, 0.98, 0.56))
 	elif kind == 3:
-		# Dramatic 3D camera swoop + side-angle orbit toward casting heroine!
 		var hp: Vector3 = h["base_pos"]
 		_ult_cam_timer = 0.95
 		_ult_cam_pos = hp + Vector3(-1.35, 1.95, 4.75)
@@ -646,8 +1035,6 @@ func _trigger_action(kind: int) -> void:
 		var dmg := randi_range(95, 135)
 		var target: Dictionary = _enemies[clampi(_target_enemy_idx, 0, _enemies.size() - 1)]
 		_apply_damage(target, dmg, h["color"] as Color, "-%d" % dmg)
-
-	_active_hero_idx = (_active_hero_idx + 1) % _heroes.size()
 
 
 func _apply_damage(e: Dictionary, dmg: int, fx_col: Color, msg: String) -> void:
@@ -673,23 +1060,13 @@ func _spawn_float_text(world_pos: Vector3, msg: String, col: Color) -> void:
 	lbl.position = _cam.unproject_position(world_pos) - Vector2(80, 24)
 	lbl.add_theme_font_size_override("font_size", 42)
 	lbl.add_theme_color_override("font_color", col)
-	_ui_layer.add_child(lbl)
+	_battle_hud.add_child(lbl)
 	_float_texts.append({"label": lbl, "age": 0.0})
 
 
 func _process(delta: float) -> void:
 	var dt := delta * _speed_mult
 	_elapsed += dt
-	_battle_time = maxf(0.0, _battle_time - dt)
-	if _battle_time <= 0.0:
-		_battle_time = 90.0
-
-	if _cutin_timer > 0.0:
-		_cutin_timer -= delta
-		_dim_overlay.color.a = clampf(_cutin_timer * 0.48, 0.0, 0.40)
-		if _cutin_timer <= 0.0:
-			_cutin_panel.visible = false
-			_dim_overlay.color.a = 0.0
 
 	# 3D Camera breathing + low-angle toggle + Ultimate swoop
 	var base_cam_pos := Vector3(sin(_elapsed * 0.55) * 0.35, 1.75 if _low_angle_cam else 2.70, 8.85 if _low_angle_cam else 9.60)
@@ -705,10 +1082,33 @@ func _process(delta: float) -> void:
 		_cam.position += Vector3(randf_range(-0.14, 0.14), randf_range(-0.10, 0.10), 0.0)
 	_cam.look_at(target_look, Vector3.UP)
 
-	# Animate heroines
+	# Idle animation runs even behind Party Setup
+	if not _in_battle:
+		for i in _heroes.size():
+			var h: Dictionary = _heroes[i]
+			var idle: Array = h["idle"]
+			if idle.size() > 0:
+				var spr: Sprite3D = h["sprite"]
+				var hsh: Sprite3D = h["shadow"]
+				spr.texture = idle[(int(_elapsed * float(h["idle_fps"])) + i * 2) % idle.size()]
+				hsh.texture = spr.texture
+		return
+
+	_battle_time = maxf(0.0, _battle_time - dt)
+	if _battle_time <= 0.0:
+		_battle_time = 90.0
+
+	if _cutin_timer > 0.0:
+		_cutin_timer -= delta
+		_dim_overlay.color.a = clampf(_cutin_timer * 0.48, 0.0, 0.40)
+		if _cutin_timer <= 0.0:
+			_cutin_panel.visible = false
+			_dim_overlay.color.a = 0.0
+
+	# Animate heroines with independent per-heroine attack speeds!
 	for i in _heroes.size():
 		var h: Dictionary = _heroes[i]
-		h["atb"] = minf(1.0, float(h["atb"]) + dt * 0.26)
+		h["atb"] = minf(1.0, float(h["atb"]) + dt * float(h["atb_rate"]))
 		h["s1_cd"] = maxf(0.0, float(h["s1_cd"]) - dt)
 		h["s2_cd"] = maxf(0.0, float(h["s2_cd"]) - dt)
 		var spr: Sprite3D = h["sprite"]
@@ -722,7 +1122,8 @@ func _process(delta: float) -> void:
 
 		if float(h["atk_timer"]) > 0.0:
 			h["atk_timer"] = maxf(0.0, float(h["atk_timer"]) - dt)
-			var p: float = 1.0 - (float(h["atk_timer"]) / 0.64)
+			var dur: float = float(h["atk_dur"])
+			var p: float = 1.0 - (float(h["atk_timer"]) / dur)
 			var atk: Array = h["attack"]
 			if atk.size() > 0:
 				spr.texture = atk[clampi(int(p * atk.size()), 0, atk.size() - 1)]
@@ -730,24 +1131,25 @@ func _process(delta: float) -> void:
 		else:
 			var idle: Array = h["idle"]
 			if idle.size() > 0:
-				spr.texture = idle[(int(_elapsed * 7.5) + i * 2) % idle.size()]
+				spr.texture = idle[(int(_elapsed * float(h["idle_fps"])) + i * 2) % idle.size()]
 			root.position = h["base_pos"] as Vector3
+
 		var hsh: Sprite3D = h["shadow"]
 		hsh.texture = spr.texture
 
-	if _auto_battle and not _heroes.is_empty():
-		var ah: Dictionary = _heroes[_active_hero_idx]
-		if float(ah["atb"]) >= 1.0 and float(ah["atk_timer"]) <= 0.0:
-			if float(ah["super"]) >= 100.0:
-				_trigger_action(3)
-			elif float(ah["s1_cd"]) <= 0.0:
-				_trigger_action(1)
-			elif float(ah["s2_cd"]) <= 0.0 and float(ah["hp"]) < float(ah["max_hp"]) * 0.75:
-				_trigger_action(2)
+		# Independent AUTO trigger per heroine based on her own ATB speed!
+		if _auto_battle and float(h["atb"]) >= 1.0 and float(h["atk_timer"]) <= 0.0:
+			_active_hero_idx = i
+			if float(h["super"]) >= 100.0:
+				_trigger_action(i, 3)
+			elif float(h["s1_cd"]) <= 0.0:
+				_trigger_action(i, 1)
+			elif float(h["s2_cd"]) <= 0.0 and float(h["hp"]) < float(h["max_hp"]) * 0.75:
+				_trigger_action(i, 2)
 			else:
-				_trigger_action(0)
+				_trigger_action(i, 0)
 
-	# Animate enemies
+	# Animate enemies with normalized height & independent ATB rates
 	for i in _enemies.size():
 		var e: Dictionary = _enemies[i]
 		var frames: Array = e["frames"]
@@ -766,7 +1168,7 @@ func _process(delta: float) -> void:
 			esh.offset = Vector2(0, off_y)
 		var bob := sin(_elapsed * 3.4 + i * 1.4) * (0.14 if float(e["fly"]) > 0.0 else 0.03)
 		e["sprite"].position.y = float(e["fly"]) + bob
-		e["atb"] = minf(1.0, float(e["atb"]) + dt * 0.16)
+		e["atb"] = minf(1.0, float(e["atb"]) + dt * float(e["atb_rate"]))
 
 		if float(e["atb"]) >= 1.0 and not _heroes.is_empty():
 			e["atb"] = 0.0
@@ -789,49 +1191,56 @@ func _process(delta: float) -> void:
 		_target_ring.position = (te["base_pos"] as Vector3) + Vector3(0, 0.025, 0)
 		_target_ring.scale = Vector3(p, p, 1.0)
 	if not _heroes.is_empty():
-		var ah: Dictionary = _heroes[_active_hero_idx]
-		var p := 1.0 + 0.08 * sin(_elapsed * 7.0)
-		_active_ring.position = (ah["root"] as Node3D).position + Vector3(0, 0.025, 0)
-		_active_ring.scale = Vector3(p, p, 1.0)
+		var ah2: Dictionary = _heroes[_active_hero_idx]
+		var q := 1.0 + 0.06 * sin(_elapsed * 5.0)
+		_active_ring.position = (ah2["root"] as Node3D).position + Vector3(0, 0.025, 0)
+		_active_ring.scale = Vector3(q, q, 1.0)
 
-	# Floating damage text
-	for i in range(_float_texts.size() - 1, -1, -1):
-		var item: Dictionary = _float_texts[i]
-		item["age"] = float(item["age"]) + delta
-		var lbl: Label = item["label"]
-		lbl.position.y -= 95.0 * delta
-		lbl.modulate.a = clampf(1.0 - float(item["age"]) / 0.95, 0.0, 1.0)
-		if float(item["age"]) >= 0.95:
+	# Floating damage numbers
+	var alive: Array = []
+	for ft in _float_texts:
+		ft["age"] = float(ft["age"]) + delta
+		var lbl: Label = ft["label"]
+		if float(ft["age"]) >= 0.85:
 			lbl.queue_free()
-			_float_texts.remove_at(i)
+		else:
+			lbl.position.y -= 95.0 * delta
+			lbl.modulate.a = 1.0 - (float(ft["age"]) / 0.85)
+			alive.append(ft)
+	_float_texts = alive
 
 	_update_hud()
 
 
 func _update_hud() -> void:
 	var st: Dictionary = STAGES[_stage_idx]
-	if _wave_label != null:
-		_wave_label.text = "3D WAVE %d/3  |  %s" % [((_wave - 1) % 3) + 1, String(st["name"])]
-	if _timer_label != null:
-		var mins := int(_battle_time) / 60
-		var secs := int(_battle_time) % 60
-		_timer_label.text = "%02d:%02d" % [mins, secs]
+	_wave_label.text = "3D WAVE %d/3  |  %s" % [((_wave - 1) % 3) + 1, String(st["name"])]
+	var secs := int(_battle_time)
+	_timer_label.text = "%02d:%02d" % [secs / 60, secs % 60]
 
-	for i in mini(_heroes.size(), _hero_cards.size()):
+	for i in min(_heroes.size(), _hero_cards.size()):
 		var h: Dictionary = _heroes[i]
 		var c: Dictionary = _hero_cards[i]
-		c["name"].text = String(h["name"])
-		c["role"].text = String(h["role"])
-		c["hp"].size.x = 266.0 * clampf(float(h["hp"]) / float(h["max_hp"]), 0.0, 1.0)
-		c["atb"].size.x = 266.0 * clampf(float(h["atb"]), 0.0, 1.0)
-		c["sup"].size.x = 266.0 * clampf(float(h["super"]) / 100.0, 0.0, 1.0)
-		var st_box: StyleBoxFlat = c["style"]
-		st_box.border_color = Color(1.0, 0.85, 0.24) if i == _active_hero_idx else Color(0.28, 0.24, 0.44)
+		var slug: String = String(h["slug"])
+		(c["portrait"] as TextureRect).texture = _portraits[slug] as Texture2D if _portraits.has(slug) else null
+		(c["name"] as Label).text = String(h["name"])
+		(c["role"] as Label).text = String(h["spd"])
+		var hp_b: ProgressBar = c["hp"]
+		hp_b.max_value = float(h["max_hp"])
+		hp_b.value = float(h["hp"])
+		(c["atb"] as ProgressBar).value = float(h["atb"]) * 100.0
+		(c["super"] as ProgressBar).value = float(h["super"])
+		var sb: StyleBoxFlat = c["style"]
+		sb.border_color = Color(1.0, 0.86, 0.28) if i == _active_hero_idx else Color(0.32, 0.36, 0.52, 0.65)
 
 	if not _heroes.is_empty():
 		var ah: Dictionary = _heroes[_active_hero_idx]
-		_btn_s1.disabled = float(ah["s1_cd"]) > 0.0
-		_btn_s1.text = "SKILL 1\n%ds" % int(ceil(float(ah["s1_cd"]))) if float(ah["s1_cd"]) > 0.0 else "SKILL 1\nAoE"
-		_btn_s2.disabled = float(ah["s2_cd"]) > 0.0
-		_btn_s2.text = "SKILL 2\n%ds" % int(ceil(float(ah["s2_cd"]))) if float(ah["s2_cd"]) > 0.0 else "SKILL 2\nHeal"
-		_btn_ult.disabled = float(ah["super"]) < 100.0
+		var s1_cd := float(ah["s1_cd"])
+		var s2_cd := float(ah["s2_cd"])
+		var sup := float(ah["super"])
+		_btn_s1.disabled = s1_cd > 0.0
+		_btn_s1.text = ("SKILL 1\n%.0fs" % ceil(s1_cd)) if s1_cd > 0.0 else "SKILL 1\nAoE"
+		_btn_s2.disabled = s2_cd > 0.0
+		_btn_s2.text = ("SKILL 2\n%.0fs" % ceil(s2_cd)) if s2_cd > 0.0 else "SKILL 2\nHeal"
+		_btn_ult.disabled = sup < 100.0
+		_btn_ult.text = "ULTIMATE!\nREADY" if sup >= 100.0 else "ULTIMATE\n%d%%" % int(sup)
