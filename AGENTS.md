@@ -19,3 +19,4 @@
 ## Art & battle animation generation
 
 - For generating side-view ¾ (left-facing) character battle animations (`Idle` + `Attack`) on local ComfyUI, follow the canonical template and pipeline in `docs/battle-animation-generation-template.md`.
+- For generating the full asset pack of any new character (full-body reference, head/bust portrait, 7 expressions, Idle/Attack animations, and Ultimate cut-in), use the universal prompt template in `docs/character-asset-prompt-template.md`.
